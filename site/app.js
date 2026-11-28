@@ -368,17 +368,21 @@ function renderPlan(plan, forecastDay) {
     .join("");
 
   byId("inventoryBody").innerHTML = plan.inventory.items
-    .map(
-      (item) => `
+    .map((item) => {
+      const pct = Math.max(4, Math.min(100, Math.round((item.projectedAfterBake / Math.max(1, item.minThreshold * 2)) * 100)));
+      return `
       <tr>
-        <td><strong>${item.name}</strong></td>
+        <td>
+          <strong>${item.name}</strong>
+          <div class="stock-bar-bg"><div class="stock-bar-fill fill-${item.status}" style="width:${pct}%"></div></div>
+        </td>
         <td>${item.currentStock} ${item.unit}</td>
         <td>${item.neededTomorrow} ${item.unit}</td>
         <td>${item.projectedAfterBake} ${item.unit}</td>
         <td class="status-${item.status}">${item.status.toUpperCase()}</td>
         <td><button type="button" class="btn btn-outline btn-xs restock-btn" data-ing="${item.id}">+Restock</button></td>
-      </tr>`
-    )
+      </tr>`;
+    })
     .join("");
 
   const autoBox = byId("autoOrderBox");
@@ -461,17 +465,21 @@ function receiveStock(ingId, qtyOverride = null) {
 async function runFullLivePipeline(noteText = byId("eveningNote").value.trim(), markAsLogged = false) {
   const overlay = byId("loaderOverlay");
   show(overlay);
-  setLoaderStep("weather", false, "Fetching live Nuremberg 7-day weather (Open-Meteo)…");
+  setLoaderStep("weather", false, "Fetching live 7-day weather (Open-Meteo)…");
   setLoaderStep("events", false, "Checking Bavaria holidays & market events…");
   setLoaderStep("ai", false, "Claude AI parsing log & generating growth strategy…");
   setLoaderStep("math", false, "Computing verified bake math & supplier auto-orders…");
 
   try {
     const locationKey = byId("stallLocation")?.value || "nuremberg";
-    const weather = await fetchLiveNurembergWeather(locationKey);
+    // Fetch weather & Bavaria holidays in parallel!
+    const [weather, events] = await Promise.all([
+      fetchLiveNurembergWeather(locationKey),
+      fetchLiveBavariaEvents(
+        Array.from({ length: 7 }, (_, i) => new Date(Date.now() + i * 86400000).toISOString().slice(0, 10))
+      ),
+    ]);
     setLoaderStep("weather", true, `Live weather loaded (${weather[1].tempMax}°C ${weather[1].weatherLabel})`);
-
-    const events = await fetchLiveBavariaEvents(weather.map((w) => w.date));
     const eventMap = new Map(events.map((e) => [e.date, e]));
     liveForecast = weather.map((w) => ({ ...w, ...(eventMap.get(w.date) || { eventKey: "normal", eventLabel: "Regular Market Day" }) }));
     setLoaderStep("events", true, `Bavaria event feed synced (${liveForecast[1].eventLabel})`);
@@ -511,17 +519,22 @@ async function runFullLivePipeline(noteText = byId("eveningNote").value.trim(), 
     renderCharts();
     renderHistoryView(aiResult.weatherEventInsights);
     renderGrowthAndPrompts(aiResult.growthSuggestions, aiResult.suggestedPrompts);
-    refreshIcons();
-    setText(byId("liveContextLine"), `Live Nuremberg Forecast: ${targetDay.dayLabel} · ${targetDay.weatherIcon} ${targetDay.tempMax}°C · ${targetDay.eventLabel}`);
+    setText(byId("liveContextLine"), `Live Forecast: ${targetDay.dayLabel} · ${targetDay.weatherIcon} ${targetDay.tempMax}°C · ${targetDay.eventLabel}`);
     setLoaderStep("math", true, "Verified bake plan & supplier auto-orders ready!");
 
-    const briefing = await explainPlanWithAI(plan, targetDay, noteText, geminiKey);
-    setText(byId("aiBriefingText"), briefing.text);
-    setText(byId("briefingSource"), `${briefing.source} + verified math`);
+    if (aiResult.briefing) {
+      setText(byId("aiBriefingText"), aiResult.briefing);
+      setText(byId("briefingSource"), `${aiResult.source} + verified math`);
+    } else {
+      const briefing = await explainPlanWithAI(plan, targetDay, noteText, geminiKey);
+      setText(byId("aiBriefingText"), briefing.text);
+      setText(byId("briefingSource"), `${briefing.source} + verified math`);
+    }
+    refreshIcons();
   } catch (err) {
     showToast(`Live sync issue: ${err.message}`);
   } finally {
-    setTimeout(() => hide(overlay), 350);
+    setTimeout(() => hide(overlay), 220);
   }
 }
 

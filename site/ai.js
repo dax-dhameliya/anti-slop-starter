@@ -31,18 +31,24 @@ const STALL_COORDS = {
   regensburg: { name: "Regensburg Neupfarrplatz", lat: 49.0186, lon: 12.0975 },
 };
 
+const weatherCache = new Map();
+let holidayCache = null;
+
 /**
- * Fetch real-time 7-day weather forecast for the selected Bavarian market from Open-Meteo.
+ * Fetch real-time 7-day weather forecast for the selected Bavarian market from Open-Meteo (cached 10 min).
  */
 export async function fetchLiveNurembergWeather(locationKey = "nuremberg") {
+  const cached = weatherCache.get(locationKey);
+  if (cached && Date.now() - cached.ts < 600000) return cached.data;
+
   const loc = STALL_COORDS[locationKey] || STALL_COORDS.nuremberg;
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=Europe%2FBerlin&forecast_days=7`;
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
   if (!res.ok) throw new Error(`Weather API error ${res.status}`);
   const data = await res.json();
   const d = data.daily;
 
-  return d.time.map((dateStr, i) => {
+  const mappedList = d.time.map((dateStr, i) => {
     const dateObj = new Date(`${dateStr}T12:00:00`);
     const dayKey = DAY_KEYS[dateObj.getDay()];
     const tempMax = Math.round(d.temperature_2m_max[i]);
@@ -62,19 +68,27 @@ export async function fetchLiveNurembergWeather(locationKey = "nuremberg") {
       weatherLabel: mapped.label,
     };
   });
+
+  weatherCache.set(locationKey, { ts: Date.now(), data: mappedList });
+  return mappedList;
 }
 
 /**
- * Fetch live German / Bavaria public holidays + Nuremberg market events for the next 7 days.
+ * Fetch live German / Bavaria public holidays + Nuremberg market events for the next 7 days (cached).
  */
 export async function fetchLiveBavariaEvents(dates) {
   const year = new Date().getFullYear();
-  let holidays = [];
-  try {
-    const res = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/DE`);
-    if (res.ok) holidays = await res.json();
-  } catch {
-    holidays = [];
+  let holidays = holidayCache || [];
+  if (!holidayCache) {
+    try {
+      const res = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/DE`, { signal: AbortSignal.timeout(5000) });
+      if (res.ok) {
+        holidays = await res.json();
+        holidayCache = holidays;
+      }
+    } catch {
+      holidays = [];
+    }
   }
 
   const holidayMap = new Map();
@@ -192,16 +206,17 @@ async function runAI(system, prompt, geminiKey = "") {
 }
 
 /**
- * Parse evening log + let AI decide tomorrow's event/growth strategy & smart prompts.
+ * Parse evening log + let AI decide briefing, event strategy, growth & smart prompts in ONE fast call.
  */
 export async function parseAndStrategizeWithAI({ noteText, forecastWeek, history = [], geminiKey = "" }) {
-  const system = `You are the AI Operations Director for a Nuremberg Christkindlesmarkt bakery stall.
+  const system = `You are the AI Operations Director for a Bavarian Christkindlesmarkt bakery stall.
 Extract structured stall logs from the owner's note AND analyze the live 7-day weather, special events, and past sales/dead-stock history.
 Return ONLY valid JSON:
 {
   "logs": [
     { "productId": "brezen" | "lebkuchen" | "bratwurst" | "stollen", "bakedToday": number, "leftoverToday": number, "soldOutHour": number | null }
   ],
+  "briefing": "3 crisp sentences: tomorrow weather/event impact + sellout recovery, carryover/waste savings, and 5 AM bake/order action.",
   "weatherEventInsights": [
     { "day": "day label", "weatherEvent": "weather + event combo", "recommendation": "1-sentence action for this weather & event" }
   ],
@@ -225,7 +240,7 @@ Use 24h integer for soldOutHour ("3 pm" -> 15). Give 3 weatherEventInsights, 3 s
   }));
 
   const prompt = `Owner evening note: "${noteText}"
-Live 7-day Nuremberg forecast & events: ${JSON.stringify(forecastWeek.slice(0, 5))}
+Live 7-day forecast & events: ${JSON.stringify(forecastWeek.slice(0, 5))}
 Recent daily sales & dead-stock history: ${JSON.stringify(recentHistory)}`;
 
   try {
@@ -237,6 +252,7 @@ Recent daily sales & dead-stock history: ${JSON.stringify(recentHistory)}`;
     return {
       source: res.source,
       logs: Array.isArray(parsed.logs) && parsed.logs.length > 0 ? parsed.logs : fallback.logs,
+      briefing: typeof parsed.briefing === "string" ? parsed.briefing.trim() : "",
       weatherEventInsights: Array.isArray(parsed.weatherEventInsights) ? parsed.weatherEventInsights : [],
       growthSuggestions: Array.isArray(parsed.growthSuggestions) ? parsed.growthSuggestions : [],
       suggestedPrompts: Array.isArray(parsed.suggestedPrompts) ? parsed.suggestedPrompts : [],
@@ -257,6 +273,7 @@ Recent daily sales & dead-stock history: ${JSON.stringify(recentHistory)}`;
     return {
       source: fallback.source,
       logs: fallback.logs,
+      briefing: "",
       weatherEventInsights: dynamicInsights,
       growthSuggestions: [
         {
