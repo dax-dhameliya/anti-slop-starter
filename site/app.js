@@ -1,16 +1,22 @@
-import { buildBakePlan, DEFAULT_INVENTORY } from "./planner.js";
-import { parseEveningNote, explainPlanWithAI } from "./ai.js";
+import { buildBakePlan, DEFAULT_INVENTORY, PRODUCTS } from "./planner.js";
+import {
+  fetchLiveNurembergWeather,
+  fetchLiveBavariaEvents,
+  parseAndStrategizeWithAI,
+  explainPlanWithAI,
+  askAICopilot,
+} from "./ai.js";
 import { byId, show, hide, setText, euro } from "./utils.js";
 
-const STORAGE_KEY = "christkindlbake_state_v1";
+const STORAGE_KEY = "christkindlbake_os_v2";
 
 const PRESETS = {
   rainySellout:
-    "Brezen: baked 200, 15 left. Lebkuchen: baked 150, sold out at 3 pm. Stollen: baked 40, 10 left. Bratwurstbrötchen: baked 140, 30 left. Rainy afternoon.",
+    "Brezen: baked 200, 15 left. Lebkuchen: baked 150, sold out at 3 pm. Stollen: baked 40, 10 left. Bratwurstbrötchen: baked 140, 30 left.",
   openingRush:
-    "Brezen: baked 240, sold out at 4 pm. Lebkuchen: baked 180, sold out at 2 pm. Bratwurstbrötchen: baked 180, sold out at 5 pm. Stollen: baked 50, 5 left. Opening weekend crowds!",
+    "Brezen: baked 240, sold out at 4 pm. Lebkuchen: baked 180, sold out at 2 pm. Bratwurstbrötchen: baked 180, sold out at 5 pm. Stollen: baked 50, 5 left.",
   quietLeftovers:
-    "Brezen: baked 180, 45 left. Lebkuchen: baked 130, 35 left. Stollen: baked 35, 14 left. Bratwurstbrötchen: baked 120, 28 left. Freezing cold Wednesday.",
+    "Brezen: baked 180, 45 left. Lebkuchen: baked 130, 35 left. Stollen: baked 35, 14 left. Bratwurstbrötchen: baked 120, 28 left.",
 };
 
 function cloneDefaults() {
@@ -21,14 +27,14 @@ function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) throw new Error("empty");
-    const parsed = JSON.parse(raw);
+    const p = JSON.parse(raw);
     return {
-      inventory: parsed.inventory || cloneDefaults(),
-      orders: parsed.orders || [],
-      steps: parsed.steps || { log: false, plan: false, order: false, print: false },
-      reminderTime: parsed.reminderTime || "20:30",
-      lastLoggedDate: parsed.lastLoggedDate || null,
-      lastPlan: parsed.lastPlan || null,
+      inventory: p.inventory || cloneDefaults(),
+      orders: p.orders || [],
+      steps: p.steps || { log: false, plan: false, order: false, print: false },
+      reminderTime: p.reminderTime || "20:30",
+      lastLoggedDate: p.lastLoggedDate || null,
+      lastLogs: p.lastLogs || [],
     };
   } catch {
     return {
@@ -37,36 +43,44 @@ function loadState() {
       steps: { log: false, plan: false, order: false, print: false },
       reminderTime: "20:30",
       lastLoggedDate: null,
-      lastPlan: null,
+      lastLogs: [],
     };
   }
 }
 
 let state = loadState();
+let liveForecast = [];
+let selectedDayIndex = 1; // Default to tomorrow (index 1 of 7-day forecast)
+let currentPlan = null;
 
 function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
-function showToast(message) {
-  const toast = byId("toast");
-  setText(toast, message);
-  show(toast);
-  clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => hide(toast), 3800);
+function showToast(msg) {
+  const el = byId("toast");
+  setText(el, msg);
+  show(el);
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => hide(el), 3600);
+}
+
+function setLoaderStep(stepKey, done, text) {
+  const li = document.querySelector(`#loaderSteps li[data-lstep="${stepKey}"]`);
+  if (!li) return;
+  li.classList.toggle("done", done);
+  li.textContent = `${done ? "✅" : "⏳"} ${text}`;
 }
 
 function updateChecklistUI() {
-  const items = document.querySelectorAll("#checklist li");
   let doneCount = 0;
-  items.forEach((li) => {
-    const step = li.dataset.step;
-    const isDone = Boolean(state.steps[step]);
+  document.querySelectorAll("#checklist li").forEach((li) => {
+    const isDone = Boolean(state.steps[li.dataset.step]);
     li.classList.toggle("done", isDone);
     li.querySelector(".chk").textContent = isDone ? "✓" : "○";
     if (isDone) doneCount += 1;
   });
-  setText(byId("progressBadge"), `${doneCount} / 4 Done`);
+  setText(byId("progressBadge"), `${doneCount}/4`);
 }
 
 function markStep(step) {
@@ -75,30 +89,82 @@ function markStep(step) {
   updateChecklistUI();
 }
 
-function renderPlan(plan) {
-  state.lastPlan = plan;
-  saveState();
+function switchView(viewName) {
+  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === viewName));
+  document.querySelectorAll(".view").forEach((v) => { v.hidden = v.id !== `view-${viewName}`; });
+  const titles = {
+    overview: "Live Stall Command Center",
+    week: "7-Day AI Week & Revenue Planner",
+    inventory: "Raw Inventory & Supplier Auto-Orders",
+    copilot: "AI Growth & Margin Copilot",
+  };
+  setText(byId("viewTitle"), titles[viewName] || "ChristkindlBake AI");
+}
 
-  // KPIs
+function estimateRevenue(plan) {
+  return plan.products.reduce((sum, p) => sum + p.targetDemand * (PRODUCTS[p.productId]?.priceEur ?? 0), 0);
+}
+
+function renderForecastStrip() {
+  const strip = byId("forecastStrip");
+  strip.innerHTML = liveForecast
+    .map(
+      (d, idx) => `
+      <div class="day-pill ${idx === selectedDayIndex ? "selected" : ""}" data-day-idx="${idx}">
+        <strong>${idx === 0 ? "Today" : idx === 1 ? "Tomorrow" : d.dayLabel}</strong>
+        <span>${d.weatherIcon} ${d.weatherLabel} · ${d.tempMax}°C</span>
+        <span class="muted" style="font-size:0.72rem">${d.eventLabel}</span>
+      </div>`
+    )
+    .join("");
+}
+
+function renderWeekTable() {
+  const tbody = byId("weekBody");
+  tbody.innerHTML = liveForecast
+    .map((d) => {
+      const dayPlan = buildBakePlan({
+        logs: state.lastLogs,
+        tomorrowDay: d.dayKey,
+        tomorrowWeather: d.weatherKey,
+        tomorrowEvent: d.eventKey,
+        inventory: state.inventory,
+      });
+      const byIdMap = Object.fromEntries(dayPlan.products.map((p) => [p.productId, p.bakeQuantity]));
+      const rev = estimateRevenue(dayPlan);
+      return `
+      <tr>
+        <td><strong>${d.dayLabel}</strong></td>
+        <td>${d.weatherIcon} ${d.tempMax}°C (${d.weatherLabel})</td>
+        <td>${d.eventLabel}</td>
+        <td>${byIdMap.brezen}</td>
+        <td>${byIdMap.lebkuchen}</td>
+        <td>${byIdMap.bratwurst}</td>
+        <td>${byIdMap.stollen}</td>
+        <td><strong>${euro.format(rev)}</strong></td>
+      </tr>`;
+    })
+    .join("");
+}
+
+function renderPlan(plan, forecastDay) {
+  currentPlan = plan;
   setText(byId("kpiBakeTotal"), String(plan.summary.totalBakeUnits));
-  setText(byId("kpiCarryover"), String(plan.summary.totalCarryoverUnits));
+  setText(byId("kpiRevenue"), euro.format(estimateRevenue(plan)));
   setText(byId("kpiSavedEur"), euro.format(plan.summary.totalPotentialSavedEur));
   setText(byId("kpiOrders"), String(plan.summary.autoOrderCount));
 
-  setText(
-    byId("planContextTag"),
-    `${plan.tomorrowDay.toUpperCase()} · ${plan.tomorrowWeather} · ${plan.tomorrowEvent.replace("_", " ")}`
-  );
+  if (forecastDay) {
+    setText(byId("planContextTag"), `${forecastDay.dayLabel} · ${forecastDay.weatherIcon} ${forecastDay.tempMax}°C · ${forecastDay.eventLabel}`);
+  }
 
-  // Bake cards
-  const container = byId("bakeCards");
-  container.innerHTML = plan.products
+  byId("bakeCards").innerHTML = plan.products
     .map(
       (p) => `
       <article class="bake-item">
         <div class="bake-item-head">
           <span class="bake-item-name">${p.name}</span>
-          <span class="bake-qty">${p.bakeQuantity} <small style="font-size:0.75rem;font-weight:500">${p.unit}</small></span>
+          <span class="bake-qty">${p.bakeQuantity} <small style="font-size:0.72rem;font-weight:500">${p.unit}</small></span>
         </div>
         <div class="bake-badges">
           ${p.selloutBoost > 0 ? `<span class="badge-boost">+${p.selloutBoost} Sell-Out Recovery</span>` : ""}
@@ -110,9 +176,7 @@ function renderPlan(plan) {
     )
     .join("");
 
-  // Inventory table
-  const tbody = byId("inventoryBody");
-  tbody.innerHTML = plan.inventory.items
+  byId("inventoryBody").innerHTML = plan.inventory.items
     .map(
       (item) => `
       <tr>
@@ -121,33 +185,26 @@ function renderPlan(plan) {
         <td>${item.neededTomorrow} ${item.unit}</td>
         <td>${item.projectedAfterBake} ${item.unit}</td>
         <td class="status-${item.status}">${item.status.toUpperCase()}</td>
-        <td>
-          <button type="button" class="btn btn-outline btn-sm restock-btn" data-ing="${item.id}">+Restock</button>
-        </td>
+        <td><button type="button" class="btn btn-outline btn-xs restock-btn" data-ing="${item.id}">+Restock</button></td>
       </tr>`
     )
     .join("");
 
-  // Auto-order queue
   const autoBox = byId("autoOrderBox");
-  const orderList = byId("autoOrderList");
   if (plan.inventory.autoOrders.length > 0) {
     show(autoBox);
-    setText(
-      byId("autoOrderSummary"),
-      `${plan.inventory.autoOrders.length} ingredient(s) below threshold · Total: ${euro.format(plan.inventory.totalOrderCostEur)}`
-    );
-    orderList.innerHTML = plan.inventory.autoOrders
+    setText(byId("autoOrderSummary"), `${plan.inventory.autoOrders.length} item(s) low · Total: ${euro.format(plan.inventory.totalOrderCostEur)}`);
+    byId("autoOrderList").innerHTML = plan.inventory.autoOrders
       .map(
         (o) => `
         <div class="order-row">
           <div>
-            <strong>${o.ingredientName}</strong> — Order <strong>${o.orderQty} ${o.unit}</strong> from <em>${o.supplier}</em>
-            <div class="muted small" style="margin:0">${o.reason}</div>
+            <strong>${o.ingredientName}</strong> — ${o.orderQty} ${o.unit} (${o.supplier})
+            <div class="muted small">${o.reason}</div>
           </div>
           <div style="display:flex;align-items:center;gap:0.5rem">
             <strong>${euro.format(o.estimatedCostEur)}</strong>
-            <button type="button" class="btn btn-primary btn-sm approve-one-btn" data-ing="${o.ingredientId}" data-qty="${o.orderQty}">Order Now</button>
+            <button type="button" class="btn btn-primary btn-xs approve-one-btn" data-ing="${o.ingredientId}" data-qty="${o.orderQty}">Order</button>
           </div>
         </div>`
       )
@@ -157,20 +214,32 @@ function renderPlan(plan) {
     markStep("order");
   }
 
-  renderOrderHistory();
+  const histBox = byId("orderHistoryBox");
+  if (state.orders.length > 0) {
+    show(histBox);
+    byId("orderHistoryList").innerHTML = state.orders
+      .slice(0, 5)
+      .map((o) => `<li>${o.time} — Ordered <strong>${o.qty} ${o.unit}</strong> ${o.name}</li>`)
+      .join("");
+  } else {
+    hide(histBox);
+  }
 }
 
-function renderOrderHistory() {
-  const box = byId("orderHistoryBox");
-  const list = byId("orderHistoryList");
-  if (state.orders.length === 0) {
-    hide(box);
-    return;
-  }
-  show(box);
-  list.innerHTML = state.orders
-    .slice(0, 5)
-    .map((o) => `<li>${o.time} — Ordered <strong>${o.qty} ${o.unit}</strong> ${o.name} (${o.supplier})</li>`)
+function renderGrowthAndPrompts(suggestions, prompts) {
+  byId("growthCards").innerHTML = suggestions
+    .map(
+      (g) => `
+      <article class="growth-card">
+        <strong>${g.title}</strong>
+        <span class="growth-impact">${g.impact}</span>
+        <p class="muted small">${g.action}</p>
+      </article>`
+    )
+    .join("");
+
+  byId("promptChips").innerHTML = prompts
+    .map((p) => `<button type="button" class="chip copilot-chip">${p}</button>`)
     .join("");
 }
 
@@ -184,127 +253,103 @@ function receiveStock(ingId, qtyOverride = null) {
     name: item.name,
     qty,
     unit: item.unit,
-    supplier: item.supplier,
   });
   saveState();
-  showToast(`Ordered & restocked +${qty} ${item.unit} of ${item.name}`);
-  recomputeCurrentPlan();
-}
-
-function recomputeCurrentPlan() {
-  const day = byId("tomorrowDay").value;
-  const weather = byId("tomorrowWeather").value;
-  const event = byId("tomorrowEvent").value;
-  const existingLogs = state.lastPlan
-    ? state.lastPlan.products.map((p) => ({
-        productId: p.productId,
-        bakedToday: 150,
-        leftoverToday: p.usableCarryover,
-        soldOutHour: p.selloutBoost > 0 ? 15 : null,
-      }))
-    : [];
+  showToast(`Restocked +${qty} ${item.unit} of ${item.name}`);
+  const day = liveForecast[selectedDayIndex];
   const plan = buildBakePlan({
-    logs: existingLogs,
-    tomorrowDay: day,
-    tomorrowWeather: weather,
-    tomorrowEvent: event,
+    logs: state.lastLogs,
+    tomorrowDay: day?.dayKey ?? "sat",
+    tomorrowWeather: day?.weatherKey ?? "dry",
+    tomorrowEvent: day?.eventKey ?? "normal",
     inventory: state.inventory,
   });
-  renderPlan(plan);
+  renderPlan(plan, day);
 }
 
-async function handleFormSubmit(event) {
-  event.preventDefault();
-  const btn = byId("generateBtn");
-  const note = byId("eveningNote").value.trim();
-  const geminiKey = byId("geminiKey").value.trim();
-  const tomorrowDay = byId("tomorrowDay").value;
-  const tomorrowWeatherSelect = byId("tomorrowWeather");
-  const tomorrowEvent = byId("tomorrowEvent").value;
-
-  btn.disabled = true;
-  btn.textContent = "🤖 AI Parsing & Computing…";
+async function runFullLivePipeline(noteText = byId("eveningNote").value.trim(), markAsLogged = false) {
+  const overlay = byId("loaderOverlay");
+  show(overlay);
+  setLoaderStep("weather", false, "Fetching live Nuremberg 7-day weather (Open-Meteo)…");
+  setLoaderStep("events", false, "Checking Bavaria holidays & market events…");
+  setLoaderStep("ai", false, "Claude AI parsing log & generating growth strategy…");
+  setLoaderStep("math", false, "Computing verified bake math & supplier auto-orders…");
 
   try {
-    const parsed = await parseEveningNote(note, geminiKey);
-    const tomorrowWeather = tomorrowWeatherSelect.value;
+    const weather = await fetchLiveNurembergWeather();
+    setLoaderStep("weather", true, `Live Nuremberg weather loaded (${weather[1].tempMax}°C ${weather[1].weatherLabel})`);
 
+    const events = await fetchLiveBavariaEvents(weather.map((w) => w.date));
+    const eventMap = new Map(events.map((e) => [e.date, e]));
+    liveForecast = weather.map((w) => ({ ...w, ...(eventMap.get(w.date) || { eventKey: "normal", eventLabel: "Regular Market Day" }) }));
+    setLoaderStep("events", true, `Bavaria event feed synced (${liveForecast[1].eventLabel})`);
+
+    const geminiKey = byId("geminiKey").value.trim();
+    const aiResult = await parseAndStrategizeWithAI({ noteText, forecastWeek: liveForecast, geminiKey });
+    state.lastLogs = aiResult.logs;
+    if (markAsLogged) {
+      state.lastLoggedDate = new Date().toISOString().slice(0, 10);
+      hide(byId("reminderBanner"));
+      markStep("log");
+      markStep("plan");
+    }
+    saveState();
+    setLoaderStep("ai", true, `AI parsed ${aiResult.logs.length} products (${aiResult.source})`);
+
+    const targetDay = liveForecast[selectedDayIndex] || liveForecast[1];
     const plan = buildBakePlan({
-      logs: parsed.logs,
-      tomorrowDay,
-      tomorrowWeather,
-      tomorrowEvent,
+      logs: state.lastLogs,
+      tomorrowDay: targetDay.dayKey,
+      tomorrowWeather: targetDay.weatherKey,
+      tomorrowEvent: targetDay.eventKey,
       inventory: state.inventory,
     });
 
-    renderPlan(plan);
-    state.lastLoggedDate = new Date().toISOString().slice(0, 10);
-    hide(byId("reminderBanner"));
-    markStep("log");
-    markStep("plan");
+    renderForecastStrip();
+    renderPlan(plan, targetDay);
+    renderWeekTable();
+    renderGrowthAndPrompts(aiResult.growthSuggestions, aiResult.suggestedPrompts);
+    setText(byId("liveContextLine"), `Live Nuremberg Forecast: ${targetDay.dayLabel} · ${targetDay.weatherIcon} ${targetDay.tempMax}°C · ${targetDay.eventLabel}`);
+    setLoaderStep("math", true, "Verified bake plan & supplier auto-orders ready!");
 
-    const briefing = await explainPlanWithAI(plan, note, geminiKey);
+    const briefing = await explainPlanWithAI(plan, targetDay, noteText, geminiKey);
     setText(byId("aiBriefingText"), briefing.text);
-    setText(byId("briefingSource"), `${parsed.source} + verified rules`);
-    showToast("Bake plan & inventory updated!");
+    setText(byId("briefingSource"), `${briefing.source} + verified math`);
+  } catch (err) {
+    showToast(`Live sync issue: ${err.message}`);
   } finally {
-    btn.disabled = false;
-    btn.textContent = "⚡ Parse Note & Build Tomorrow's Plan";
+    setTimeout(() => hide(overlay), 350);
   }
 }
 
-// Voice input via Web Speech API
 function setupVoice() {
   const voiceBtn = byId("voiceBtn");
   const voiceStatus = byId("voiceStatus");
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
   if (!SpeechRecognition) {
     voiceBtn.disabled = true;
-    setText(voiceStatus, "Voice input works in Chrome / Edge.");
+    setText(voiceStatus, "Voice works in Chrome / Edge.");
     return;
   }
-
   const rec = new SpeechRecognition();
   rec.lang = "en-US";
-  rec.interimResults = false;
-
   voiceBtn.addEventListener("click", () => {
-    setText(voiceStatus, "Listening… speak your stall summary");
+    setText(voiceStatus, "Listening… speak now");
     rec.start();
   });
-
   rec.onresult = (e) => {
-    const transcript = e.results[0][0].transcript;
-    byId("eveningNote").value = transcript;
-    setText(voiceStatus, "Captured! Click Parse Note below.");
+    byId("eveningNote").value = e.results[0][0].transcript;
+    setText(voiceStatus, "Captured! Click Run Real-Time AI Plan.");
   };
-
-  rec.onerror = () => setText(voiceStatus, "Could not hear voice — try typing.");
+  rec.onerror = () => setText(voiceStatus, "Voice error — type your note instead.");
 }
 
-// Notifications & missed-log reminders
 function triggerReminder(title, body) {
   setText(byId("reminderTitle"), title);
   setText(byId("reminderText"), body);
   show(byId("reminderBanner"));
-
   if ("Notification" in window && Notification.permission === "granted") {
     new Notification(title, { body });
-  }
-}
-
-function checkReminderSchedule() {
-  const today = new Date().toISOString().slice(0, 10);
-  if (state.lastLoggedDate === today) return;
-
-  const [hh, mm] = (state.reminderTime || "20:30").split(":").map(Number);
-  const now = new Date();
-  if (now.getHours() > hh || (now.getHours() === hh && now.getMinutes() >= mm)) {
-    triggerReminder(
-      "⏰ Forgot to log today's stall?",
-      "Log your leftover Brezen, Lebkuchen & Stollen now so tomorrow's 5 AM bake list and auto-orders are ready."
-    );
   }
 }
 
@@ -312,7 +357,6 @@ async function checkAIProxyHealth() {
   const pill = byId("aiStatusPill");
   try {
     const res = await fetch("/api/health");
-    if (!res.ok) throw new Error("no proxy");
     const data = await res.json();
     if (data.claudeConfigured) {
       setText(pill, "AI: Claude Active");
@@ -320,9 +364,9 @@ async function checkAIProxyHealth() {
       return;
     }
   } catch {
-    // Running on static host (GitHub Pages)
+    // Static host
   }
-  setText(pill, "AI: Smart Parser (Offline/Pages)");
+  setText(pill, "AI: Smart Mode (Pages)");
 }
 
 function init() {
@@ -331,75 +375,101 @@ function init() {
   setupVoice();
   checkAIProxyHealth();
 
-  // Preset buttons
+  document.querySelectorAll(".nav-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
   document.querySelectorAll(".chip[data-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
       byId("eveningNote").value = PRESETS[btn.dataset.preset] || "";
-      showToast("Preset loaded — click Parse Note!");
+      runFullLivePipeline(byId("eveningNote").value, true);
     });
   });
 
-  byId("logForm").addEventListener("submit", handleFormSubmit);
+  byId("logForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    runFullLivePipeline(byId("eveningNote").value.trim(), true);
+  });
 
-  // Inventory & Auto-order delegation
+  byId("refreshLiveBtn").addEventListener("click", () => runFullLivePipeline(byId("eveningNote").value.trim(), false));
+
   document.body.addEventListener("click", (e) => {
+    const dayCard = e.target.closest(".day-pill[data-day-idx]");
+    if (dayCard) {
+      selectedDayIndex = Number(dayCard.dataset.dayIdx);
+      const day = liveForecast[selectedDayIndex];
+      const plan = buildBakePlan({
+        logs: state.lastLogs,
+        tomorrowDay: day.dayKey,
+        tomorrowWeather: day.weatherKey,
+        tomorrowEvent: day.eventKey,
+        inventory: state.inventory,
+      });
+      renderForecastStrip();
+      renderPlan(plan, day);
+    }
+
     const restock = e.target.closest(".restock-btn");
     if (restock) receiveStock(restock.dataset.ing);
 
     const approveOne = e.target.closest(".approve-one-btn");
     if (approveOne) receiveStock(approveOne.dataset.ing, Number(approveOne.dataset.qty));
+
+    const promptChip = e.target.closest(".copilot-chip");
+    if (promptChip) {
+      byId("copilotInput").value = promptChip.textContent;
+      byId("copilotForm").requestSubmit();
+    }
   });
 
   byId("approveAllOrdersBtn").addEventListener("click", () => {
-    if (!state.lastPlan) return;
-    for (const o of state.lastPlan.inventory.autoOrders) {
-      receiveStock(o.ingredientId, o.orderQty);
-    }
+    if (!currentPlan) return;
+    for (const o of currentPlan.inventory.autoOrders) receiveStock(o.ingredientId, o.orderQty);
     markStep("order");
-    showToast("All supplier auto-orders approved & inventory updated!");
+    showToast("All supplier auto-orders approved!");
   });
 
   byId("resetInventoryBtn").addEventListener("click", () => {
     state.inventory = cloneDefaults();
     state.orders = [];
     saveState();
-    recomputeCurrentPlan();
-    showToast("Inventory reset to morning defaults.");
+    runFullLivePipeline(byId("eveningNote").value.trim(), false);
+  });
+
+  byId("copilotForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = byId("copilotInput").value.trim();
+    const ansBox = byId("copilotAnswer");
+    show(ansBox);
+    setText(ansBox, "🤖 Claude AI is thinking with your live stall data…");
+    const res = await askAICopilot(q, { summary: currentPlan?.summary, forecast: liveForecast.slice(0, 3), inventory: currentPlan?.inventory?.items }, byId("geminiKey").value.trim());
+    setText(ansBox, `${res.text}`);
   });
 
   byId("printSheetBtn").addEventListener("click", () => {
     markStep("print");
-    window.print();
+    switchView("overview");
+    setTimeout(() => window.print(), 100);
   });
 
   byId("testReminderBtn").addEventListener("click", () => {
-    triggerReminder(
-      "🔔 Next-Step Reminder: Christkindlesmarkt Stall",
-      "Today's evening log isn't saved yet! Log leftovers & approve tomorrow's flour/butter auto-order."
-    );
+    triggerReminder("🔔 Next-Step Reminder", "Evening stall log not saved yet! Log leftovers & approve tomorrow's auto-order.");
   });
 
   byId("dismissReminderBtn").addEventListener("click", () => hide(byId("reminderBanner")));
-
-  byId("enableBrowserNotifBtn").addEventListener("click", async () => {
-    if (!("Notification" in window)) {
-      showToast("Browser notifications not supported here.");
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    showToast(perm === "granted" ? "Browser alerts enabled!" : "Browser alerts blocked.");
-  });
-
   byId("saveReminderBtn").addEventListener("click", () => {
     state.reminderTime = byId("reminderTime").value || "20:30";
     saveState();
-    showToast(`Daily reminder set for ${state.reminderTime}`);
+    showToast(`Reminder time saved: ${state.reminderTime}`);
   });
 
-  // Initial render so the dashboard looks alive immediately
-  recomputeCurrentPlan();
-  checkReminderSchedule();
-  setInterval(checkReminderSchedule, 60000);
+  byId("enableBrowserNotifBtn").addEventListener("click", async () => {
+    if (!("Notification" in window)) return;
+    const perm = await Notification.requestPermission();
+    showToast(perm === "granted" ? "Browser notifications enabled!" : "Notifications blocked.");
+  });
+
+  runFullLivePipeline(byId("eveningNote").value.trim(), false);
 }
 
 init();

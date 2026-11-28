@@ -3,239 +3,281 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>ChristkindlBake AI — Nuremberg Stall &amp; Bakery Planner</title>
+    <title>ChristkindlBake AI — Real-Time Bakery &amp; Stall OS</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div class="brand">
-          <span class="brand-badge" aria-hidden="true">🎄</span>
-          <div>
-            <h1>ChristkindlBake AI</h1>
-            <p class="subtitle">Nuremberg Bakery &amp; Market Stall Planner · Inventory · Auto-Order</p>
-          </div>
-        </div>
-        <div class="topbar-actions">
-          <span id="aiStatusPill" class="pill pill-neutral">AI: Checking…</span>
-          <button id="testReminderBtn" type="button" class="btn btn-ghost btn-sm">🔔 Test Reminder</button>
-          <button id="printSheetBtn" type="button" class="btn btn-gold btn-sm">🖨️ 5 AM Bake Sheet</button>
-        </div>
-      </div>
-    </header>
-
-    <!-- Persistent Reminder / Notification Banner -->
-    <div id="reminderBanner" class="reminder-banner" role="alert" hidden>
-      <div class="reminder-content">
-        <span id="reminderIcon">⏰</span>
-        <div>
-          <strong id="reminderTitle">Evening Log Reminder</strong>
-          <p id="reminderText">You haven't logged today's leftovers yet. Log now so tomorrow's 5 AM bake list &amp; auto-orders are ready.</p>
-        </div>
-      </div>
-      <div class="reminder-actions">
-        <button id="enableBrowserNotifBtn" type="button" class="btn btn-sm btn-gold">Enable Alerts</button>
-        <button id="dismissReminderBtn" type="button" class="btn btn-sm btn-ghost">Dismiss</button>
+    <!-- Real-Time Pipeline Loader Overlay -->
+    <div id="loaderOverlay" class="loader-overlay" hidden aria-live="polite">
+      <div class="loader-modal">
+        <div class="spinner" aria-hidden="true"></div>
+        <h3>Running Real-Time AI &amp; Forecast Engine</h3>
+        <ul id="loaderSteps" class="loader-steps">
+          <li data-lstep="weather">⏳ Fetching live Nuremberg 7-day weather (Open-Meteo)…</li>
+          <li data-lstep="events">⏳ Checking Bavaria holidays &amp; market events…</li>
+          <li data-lstep="ai">⏳ Claude AI parsing log &amp; generating growth strategy…</li>
+          <li data-lstep="math">⏳ Computing verified bake math &amp; supplier auto-orders…</li>
+        </ul>
       </div>
     </div>
 
-    <main class="layout">
-      <!-- Left Column: Evening Log + Tomorrow Conditions + Next-Step Tracker -->
-      <section class="panel stack">
-        <div class="card">
-          <div class="card-head">
-            <h2>1. Evening Stall Log</h2>
-            <span class="tag">1-Minute Input</span>
+    <div class="app-shell">
+      <!-- Productive SaaS Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <span class="brand-icon" aria-hidden="true">🎄</span>
+          <div>
+            <strong>ChristkindlBake</strong>
+            <span>Nuremberg Stall OS</span>
           </div>
-          <p class="muted">Type or speak today's sales, leftovers, and sell-out times. AI turns messy notes into verified numbers.</p>
-
-          <div class="preset-row" aria-label="Quick demo scenarios">
-            <span class="preset-label">Demo presets:</span>
-            <button type="button" class="chip" data-preset="rainySellout">🌧️ Rainy + Lebkuchen Sell-Out</button>
-            <button type="button" class="chip" data-preset="openingRush">✨ Opening Weekend Rush</button>
-            <button type="button" class="chip" data-preset="quietLeftovers">❄️ Cold Wed + Carryover</button>
-          </div>
-
-          <form id="logForm" class="stack-sm">
-            <label class="field">
-              <span>What happened at the stall today?</span>
-              <textarea
-                id="eveningNote"
-                rows="4"
-                required
-                placeholder="Brezen: baked 200, 15 left. Lebkuchen: baked 150, sold out at 3 pm. Stollen: baked 40, 10 left. Bratwurstbrötchen: baked 120, sold out at 4 pm. Rainy afternoon."
-              >Brezen: baked 200, 15 left. Lebkuchen: baked 150, sold out at 3 pm. Stollen: baked 40, 10 left. Bratwurstbrötchen: baked 140, 30 left. Rainy afternoon.</textarea>
-            </label>
-
-            <div class="voice-row">
-              <button id="voiceBtn" type="button" class="btn btn-outline">🎤 Speak Evening Note</button>
-              <span id="voiceStatus" class="muted small"></span>
-            </div>
-
-            <div class="grid-3">
-              <label class="field">
-                <span>Tomorrow</span>
-                <select id="tomorrowDay">
-                  <option value="mon">Monday</option>
-                  <option value="tue">Tuesday</option>
-                  <option value="wed">Wednesday</option>
-                  <option value="thu">Thursday</option>
-                  <option value="fri">Friday</option>
-                  <option value="sat" selected>Saturday</option>
-                  <option value="sun">Sunday</option>
-                </select>
-              </label>
-
-              <label class="field">
-                <span>Weather</span>
-                <select id="tomorrowWeather">
-                  <option value="dry" selected>☀️ Dry</option>
-                  <option value="cold">🥶 Crisp Cold (+10%)</option>
-                  <option value="snow">❄️ Light Snow (+8%)</option>
-                  <option value="rain">🌧️ Rain (-18%)</option>
-                </select>
-              </label>
-
-              <label class="field">
-                <span>Market Event</span>
-                <select id="tomorrowEvent">
-                  <option value="normal" selected>Normal Day</option>
-                  <option value="opening_weekend">Opening Weekend (+30%)</option>
-                  <option value="school_holiday">School Holiday (+15%)</option>
-                  <option value="bus_tour">Coach / Bus Tours (+20%)</option>
-                </select>
-              </label>
-            </div>
-
-            <details class="api-box">
-              <summary>Optional: Browser AI Key (only needed if not using local Claude proxy)</summary>
-              <label class="field" style="margin-top:0.5rem">
-                <span>Gemini API Key (stored only in your browser)</span>
-                <input id="geminiKey" type="password" placeholder="Paste Gemini key if running on static GitHub Pages" />
-              </label>
-            </details>
-
-            <button id="generateBtn" type="submit" class="btn btn-primary btn-lg">
-              ⚡ Parse Note &amp; Build Tomorrow's Plan
-            </button>
-          </form>
         </div>
 
-        <!-- Next-Step Workflow & Reminder Settings -->
-        <div class="card">
-          <div class="card-head">
-            <h2>Next-Step Reminders</h2>
-            <span id="progressBadge" class="tag">0 / 4 Done</span>
+        <nav class="nav-list" aria-label="Dashboard sections">
+          <button type="button" class="nav-btn active" data-view="overview">📊 Live Overview</button>
+          <button type="button" class="nav-btn" data-view="week">📅 7-Day Week Plan</button>
+          <button type="button" class="nav-btn" data-view="inventory">📦 Inventory &amp; Orders</button>
+          <button type="button" class="nav-btn" data-view="copilot">🤖 AI Growth Copilot</button>
+        </nav>
+
+        <div class="sidebar-card">
+          <div class="card-head-sm">
+            <strong>Next-Step Tracker</strong>
+            <span id="progressBadge" class="badge-pill">0/4</span>
           </div>
           <ul id="checklist" class="checklist">
-            <li data-step="log"><span class="chk">○</span> Log today's bake &amp; leftover inventory</li>
-            <li data-step="plan"><span class="chk">○</span> Review tomorrow's verified bake list</li>
-            <li data-step="order"><span class="chk">○</span> Approve supplier auto-orders (if low)</li>
-            <li data-step="print"><span class="chk">○</span> Print / export 5:00 AM kitchen sheet</li>
+            <li data-step="log"><span class="chk">○</span> Log evening sales</li>
+            <li data-step="plan"><span class="chk">○</span> Verify 5 AM bake plan</li>
+            <li data-step="order"><span class="chk">○</span> Approve auto-orders</li>
+            <li data-step="print"><span class="chk">○</span> Print kitchen sheet</li>
           </ul>
-          <div class="reminder-config">
-            <label class="field-inline">
-              <span>Daily reminder time:</span>
-              <input id="reminderTime" type="time" value="20:30" />
-            </label>
-            <button id="saveReminderBtn" type="button" class="btn btn-outline btn-sm">Save Time</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Right Column: Tomorrow's Plan + AI Briefing + Inventory + Auto-Order -->
-      <section class="panel stack">
-        <!-- KPI Summary -->
-        <div class="kpi-grid">
-          <div class="kpi-card">
-            <span class="kpi-label">Bake Tomorrow</span>
-            <strong id="kpiBakeTotal" class="kpi-val">—</strong>
-            <span class="kpi-sub">fresh units</span>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">Carryover Saved</span>
-            <strong id="kpiCarryover" class="kpi-val">—</strong>
-            <span class="kpi-sub">wrapped units reused</span>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">Value Protected</span>
-            <strong id="kpiSavedEur" class="kpi-val">—</strong>
-            <span class="kpi-sub">sellout + waste recovery</span>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">Auto-Orders</span>
-            <strong id="kpiOrders" class="kpi-val">—</strong>
-            <span class="kpi-sub">pending tonight</span>
+          <div class="reminder-mini">
+            <input id="reminderTime" type="time" value="20:30" aria-label="Daily reminder time" />
+            <button id="saveReminderBtn" type="button" class="btn btn-outline btn-xs">Set</button>
           </div>
         </div>
 
-        <!-- AI Briefing -->
-        <div class="card ai-briefing">
-          <div class="card-head">
-            <h2>🤖 AI Baker Briefing</h2>
-            <span id="briefingSource" class="tag">Verified Rules</span>
-          </div>
-          <p id="aiBriefingText" class="briefing-text">
-            Submit today's evening log to generate your verified 5:00 AM bake plan, leftover carryover deductions, and supplier auto-orders.
-          </p>
+        <div class="sidebar-footer">
+          <span id="aiStatusPill" class="pill pill-neutral">AI: Checking…</span>
+          <button id="refreshLiveBtn" type="button" class="btn btn-ghost btn-xs">↻ Sync Live Data</button>
         </div>
+      </aside>
 
-        <!-- Tomorrow's Bake List -->
-        <div class="card">
-          <div class="card-head">
-            <h2>2. Tomorrow's 5:00 AM Bake List</h2>
-            <span id="planContextTag" class="tag">Saturday · Dry</span>
+      <!-- Main Workspace -->
+      <div class="workspace">
+        <header class="topbar">
+          <div>
+            <h1 id="viewTitle">Live Stall Command Center</h1>
+            <p id="liveContextLine" class="muted small">Connecting to live Nuremberg weather &amp; Bavaria event feed…</p>
           </div>
-          <div id="bakeCards" class="bake-grid"></div>
-        </div>
+          <div class="topbar-actions">
+            <button id="testReminderBtn" type="button" class="btn btn-outline btn-sm">🔔 Test Reminder</button>
+            <button id="printSheetBtn" type="button" class="btn btn-gold btn-sm">🖨️ 5 AM Bake Sheet</button>
+          </div>
+        </header>
 
-        <!-- Inventory Management & Auto-Order -->
-        <div class="card">
-          <div class="card-head">
-            <h2>3. Raw Inventory &amp; Auto-Order</h2>
-            <button id="resetInventoryBtn" type="button" class="btn btn-ghost btn-sm">Reset Stock</button>
-          </div>
-          <div class="table-wrap">
-            <table class="inv-table">
-              <thead>
-                <tr>
-                  <th>Ingredient</th>
-                  <th>In Stock</th>
-                  <th>Needed</th>
-                  <th>After Bake</th>
-                  <th>Status</th>
-                  <th>Quick Restock</th>
-                </tr>
-              </thead>
-              <tbody id="inventoryBody"></tbody>
-            </table>
-          </div>
-
-          <!-- Auto-Order Box -->
-          <div id="autoOrderBox" class="auto-order-box" hidden>
-            <div class="auto-order-head">
-              <div>
-                <h3>🚚 Automatic Supplier Reorder Queue</h3>
-                <p id="autoOrderSummary" class="muted small"></p>
-              </div>
-              <button id="approveAllOrdersBtn" type="button" class="btn btn-gold">
-                ✅ Approve &amp; Order All
-              </button>
+        <!-- Persistent Missed-Log Reminder Banner -->
+        <div id="reminderBanner" class="reminder-banner" role="alert" hidden>
+          <div class="reminder-content">
+            <span>⏰</span>
+            <div>
+              <strong id="reminderTitle">Evening Log Reminder</strong>
+              <p id="reminderText">Log today's leftovers so tomorrow's 5 AM bake list &amp; auto-orders are ready.</p>
             </div>
-            <div id="autoOrderList" class="order-list"></div>
           </div>
-
-          <div id="orderHistoryBox" class="order-history" hidden>
-            <h4>Recent Approved Orders</h4>
-            <ul id="orderHistoryList"></ul>
+          <div class="reminder-actions">
+            <button id="enableBrowserNotifBtn" type="button" class="btn btn-sm btn-gold">Enable Alerts</button>
+            <button id="dismissReminderBtn" type="button" class="btn btn-sm btn-outline">Dismiss</button>
           </div>
         </div>
-      </section>
-    </main>
 
-    <!-- Notification Toast Container -->
+        <!-- VIEW 1: LIVE OVERVIEW -->
+        <section id="view-overview" class="view active">
+          <!-- KPI Strip -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">Bake Tomorrow</span>
+              <strong id="kpiBakeTotal" class="kpi-val">—</strong>
+              <span class="kpi-sub">fresh units</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Est. Daily Revenue</span>
+              <strong id="kpiRevenue" class="kpi-val">—</strong>
+              <span class="kpi-sub">projected gross</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Value Protected</span>
+              <strong id="kpiSavedEur" class="kpi-val">—</strong>
+              <span class="kpi-sub">sellout + waste recovery</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Auto-Orders</span>
+              <strong id="kpiOrders" class="kpi-val">—</strong>
+              <span class="kpi-sub">pending tonight</span>
+            </div>
+          </div>
+
+          <!-- Live 7-Day Weather & Event Strip -->
+          <div class="card">
+            <div class="card-head">
+              <h2>🌤️ Live Nuremberg 7-Day Weather &amp; Events</h2>
+              <span id="liveFeedTag" class="tag">Open-Meteo + Bavaria Holidays</span>
+            </div>
+            <div id="forecastStrip" class="forecast-strip"></div>
+          </div>
+
+          <div class="split-grid">
+            <!-- Evening Log Form -->
+            <div class="card">
+              <div class="card-head">
+                <h2>1. Evening Stall Log</h2>
+                <span class="tag">Voice or Text</span>
+              </div>
+              <div class="preset-row">
+                <button type="button" class="chip" data-preset="rainySellout">🌧️ Rainy + Sell-Out</button>
+                <button type="button" class="chip" data-preset="openingRush">✨ Opening Rush</button>
+                <button type="button" class="chip" data-preset="quietLeftovers">❄️ Cold + Carryover</button>
+              </div>
+              <form id="logForm" class="stack-sm">
+                <textarea
+                  id="eveningNote"
+                  rows="3"
+                  required
+                  placeholder="Brezen: baked 200, 15 left. Lebkuchen: baked 150, sold out at 3 pm..."
+                >Brezen: baked 200, 15 left. Lebkuchen: baked 150, sold out at 3 pm. Stollen: baked 40, 10 left. Bratwurstbrötchen: baked 140, 30 left.</textarea>
+
+                <div class="voice-row">
+                  <button id="voiceBtn" type="button" class="btn btn-outline btn-sm">🎤 Speak Note</button>
+                  <span id="voiceStatus" class="muted small"></span>
+                </div>
+
+                <details class="api-box">
+                  <summary>Optional: Browser Gemini Key (if not using local Claude proxy)</summary>
+                  <input id="geminiKey" type="password" placeholder="Paste Gemini key (optional)" style="margin-top:0.4rem" />
+                </details>
+
+                <button id="generateBtn" type="submit" class="btn btn-primary btn-lg">
+                  ⚡ Run Real-Time AI Plan
+                </button>
+              </form>
+            </div>
+
+            <!-- AI Briefing + Tomorrow Bake List -->
+            <div class="stack">
+              <div class="card ai-briefing">
+                <div class="card-head">
+                  <h2>🤖 Claude AI Live Briefing</h2>
+                  <span id="briefingSource" class="tag">Live Sync</span>
+                </div>
+                <p id="aiBriefingText" class="briefing-text"></p>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2>2. Tomorrow's Verified 5:00 AM Bake List</h2>
+                  <span id="planContextTag" class="tag">Auto-Synced</span>
+                </div>
+                <div id="bakeCards" class="bake-grid"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: 7-DAY WEEK PLANNER -->
+        <section id="view-week" class="view" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h2>📅 Full 7-Day AI Bake &amp; Revenue Forecast</h2>
+              <span class="tag">Driven by Live Weather + Holidays</span>
+            </div>
+            <p class="muted small">Click any day below to inspect its exact bake quantities, expected revenue, and weather/event multipliers.</p>
+            <div id="weekTableWrap" class="table-wrap">
+              <table class="inv-table">
+                <thead>
+                  <tr>
+                    <th>Day</th>
+                    <th>Live Weather</th>
+                    <th>Market Event</th>
+                    <th>Brezen</th>
+                    <th>Lebkuchen</th>
+                    <th>Bratwurst</th>
+                    <th>Stollen</th>
+                    <th>Est. Revenue</th>
+                  </tr>
+                </thead>
+                <tbody id="weekBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: INVENTORY & AUTO-ORDERS -->
+        <section id="view-inventory" class="view" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h2>📦 Raw Ingredient Inventory &amp; Auto-Order</h2>
+              <button id="resetInventoryBtn" type="button" class="btn btn-outline btn-sm">Reset Stock</button>
+            </div>
+            <div class="table-wrap">
+              <table class="inv-table">
+                <thead>
+                  <tr>
+                    <th>Ingredient</th>
+                    <th>In Stock</th>
+                    <th>Needed Tomorrow</th>
+                    <th>After Bake</th>
+                    <th>Status</th>
+                    <th>Quick Restock</th>
+                  </tr>
+                </thead>
+                <tbody id="inventoryBody"></tbody>
+              </table>
+            </div>
+
+            <div id="autoOrderBox" class="auto-order-box" hidden>
+              <div class="auto-order-head">
+                <div>
+                  <h3>🚚 Automatic Supplier Reorder Queue</h3>
+                  <p id="autoOrderSummary" class="muted small"></p>
+                </div>
+                <button id="approveAllOrdersBtn" type="button" class="btn btn-gold">✅ Approve &amp; Order All</button>
+              </div>
+              <div id="autoOrderList" class="order-list"></div>
+            </div>
+
+            <div id="orderHistoryBox" class="order-history" hidden>
+              <h4>Recent Approved Orders</h4>
+              <ul id="orderHistoryList"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: AI GROWTH COPILOT & PROMPT SUGGESTIONS -->
+        <section id="view-copilot" class="view" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h2>🚀 AI Growth &amp; Margin Opportunities</h2>
+              <span class="tag">Auto-Generated from Live Data</span>
+            </div>
+            <div id="growthCards" class="growth-grid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>💬 Ask Your AI Business Copilot</h2>
+              <span class="tag">Smart Prompt Suggestions</span>
+            </div>
+            <div id="promptChips" class="preset-row"></div>
+            <form id="copilotForm" class="copilot-form">
+              <input id="copilotInput" type="text" placeholder="Ask anything: pricing, staffing, rainy-day strategy, supplier negotiation…" required />
+              <button id="copilotSendBtn" type="submit" class="btn btn-primary">Ask AI</button>
+            </form>
+            <div id="copilotAnswer" class="copilot-answer" hidden></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-
     <script type="module" src="app.js"></script>
   </body>
 </html>

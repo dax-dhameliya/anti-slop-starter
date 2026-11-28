@@ -1,9 +1,9 @@
 /**
- * ai.js — AI Log Parser & Plain-Language Explainer
+ * ai.js — Real-Time Weather, Events, Claude AI Decision Engine & Copilot
  *
- * Uses Claude (via /api/claude on local dev server) or Gemini (if user enters a key),
- * and automatically falls back to a smart deterministic NLP parser so the app
- * works everywhere (including static GitHub Pages) with zero errors.
+ * Fetches live 7-day Nuremberg weather (Open-Meteo) and Bavaria holidays (Nager.Date),
+ * then uses Claude AI (via /api/claude) or Gemini to parse stall logs, decide strategy,
+ * forecast the 7-day week, and answer owner questions in real time.
  */
 
 const PRODUCT_ALIASES = {
@@ -13,6 +13,93 @@ const PRODUCT_ALIASES = {
   stollen: ["stollen", "christstollen"],
 };
 
+const DAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+function mapWmoCodeToWeather(code, tempMax, precipMm) {
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return { key: "snow", icon: "❄️", label: "Snow" };
+  if (precipMm >= 1.5 || [51, 53, 55, 61, 63, 65, 80, 81, 82, 95, 96, 99].includes(code)) {
+    return { key: "rain", icon: "🌧️", label: "Rain" };
+  }
+  if (tempMax <= 3) return { key: "cold", icon: "🥶", label: "Crisp Cold" };
+  return { key: "dry", icon: "☀️", label: "Dry" };
+}
+
+/**
+ * Fetch real-time 7-day weather forecast for Nuremberg from Open-Meteo.
+ */
+export async function fetchLiveNurembergWeather() {
+  const url =
+    "https://api.open-meteo.com/v1/forecast?latitude=49.4521&longitude=11.0767&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=Europe%2FBerlin&forecast_days=7";
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Weather API error ${res.status}`);
+  const data = await res.json();
+  const d = data.daily;
+
+  return d.time.map((dateStr, i) => {
+    const dateObj = new Date(`${dateStr}T12:00:00`);
+    const dayKey = DAY_KEYS[dateObj.getDay()];
+    const tempMax = Math.round(d.temperature_2m_max[i]);
+    const tempMin = Math.round(d.temperature_2m_min[i]);
+    const precipMm = Number((d.precipitation_sum[i] ?? 0).toFixed(1));
+    const mapped = mapWmoCodeToWeather(d.weather_code[i], tempMax, precipMm);
+
+    return {
+      date: dateStr,
+      dayKey,
+      dayLabel: dateObj.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }),
+      tempMax,
+      tempMin,
+      precipMm,
+      weatherKey: mapped.key,
+      weatherIcon: mapped.icon,
+      weatherLabel: mapped.label,
+    };
+  });
+}
+
+/**
+ * Fetch live German / Bavaria public holidays + Nuremberg market events for the next 7 days.
+ */
+export async function fetchLiveBavariaEvents(dates) {
+  const year = new Date().getFullYear();
+  let holidays = [];
+  try {
+    const res = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${year}/DE`);
+    if (res.ok) holidays = await res.json();
+  } catch {
+    holidays = [];
+  }
+
+  const holidayMap = new Map();
+  for (const h of holidays) {
+    if (!h.counties || h.counties.includes("DE-BY")) {
+      holidayMap.set(h.date, h.localName || h.name);
+    }
+  }
+
+  return dates.map((dateStr) => {
+    const dt = new Date(`${dateStr}T12:00:00`);
+    const month = dt.getMonth() + 1;
+    const day = dt.getDate();
+    const dow = dt.getDay(); // 0 Sun, 5 Fri, 6 Sat
+    const publicHoliday = holidayMap.get(dateStr);
+
+    if (publicHoliday) {
+      return { date: dateStr, eventKey: "school_holiday", eventLabel: publicHoliday };
+    }
+    if (month === 11 && day >= 27 && (dow === 5 || dow === 6 || dow === 0)) {
+      return { date: dateStr, eventKey: "opening_weekend", eventLabel: "Christkindlesmarkt Opening Weekend" };
+    }
+    if (month === 12 && day <= 23 && (dow === 6 || dow === 0)) {
+      return { date: dateStr, eventKey: "bus_tour", eventLabel: "Advent Weekend & Coach Tours" };
+    }
+    if (month === 12 && day >= 20) {
+      return { date: dateStr, eventKey: "school_holiday", eventLabel: "Winter School Holidays" };
+    }
+    return { date: dateStr, eventKey: "normal", eventLabel: "Regular Market Day" };
+  });
+}
+
 function parseHourToken(text) {
   const m = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|uhr)?\b/i);
   if (!m) return null;
@@ -20,13 +107,10 @@ function parseHourToken(text) {
   const suffix = (m[3] || "").toLowerCase();
   if (suffix === "pm" && hr < 12) hr += 12;
   if (suffix === "am" && hr === 12) hr = 0;
-  if (!suffix && hr >= 1 && hr <= 8) hr += 12; // Market hours 10:00–21:00
+  if (!suffix && hr >= 1 && hr <= 8) hr += 12;
   return hr >= 10 && hr <= 21 ? hr : null;
 }
 
-/**
- * Deterministic NLP fallback parser for messy evening voice/text notes.
- */
 export function parseNoteLocally(noteText) {
   const text = String(noteText || "");
   const segments = text.split(/[.;\n]+/).map((s) => s.trim()).filter(Boolean);
@@ -37,8 +121,13 @@ export function parseNoteLocally(noteText) {
     for (const [productId, aliases] of Object.entries(PRODUCT_ALIASES)) {
       if (!aliases.some((a) => lower.includes(a))) continue;
 
-      const bakedMatch = lower.match(/(?:baked|made|had|gebacken)\s+(\d+)/) || lower.match(/:\s*(\d+)/) || lower.match(/(\d+)\s*(?:baked|made|pcs|pieces|stollen)/);
-      const leftMatch = lower.match(/(\d+)\s*(?:left|leftover|left over|remaining|übrig)/) || lower.match(/(?:left|leftover|übrig)\s*:?\s*(\d+)/);
+      const bakedMatch =
+        lower.match(/(?:baked|made|had|gebacken)\s+(\d+)/) ||
+        lower.match(/:\s*(\d+)/) ||
+        lower.match(/(\d+)\s*(?:baked|made|pcs|pieces|stollen)/);
+      const leftMatch =
+        lower.match(/(\d+)\s*(?:left|leftover|left over|remaining|übrig)/) ||
+        lower.match(/(?:left|leftover|übrig)\s*:?\s*(\d+)/);
       const soldOutMatch = lower.match(/(?:sold out|ausverkauft|gone|empty)\s*(?:at|around|by|um)?\s*([^,;]+)/i);
 
       const entry = logs[productId] || { productId, bakedToday: 0, leftoverToday: 0, soldOutHour: null };
@@ -55,30 +144,16 @@ export function parseNoteLocally(noteText) {
     }
   }
 
-  let detectedWeather = null;
-  if (/\b(rain|rainy|regen|wet|drizzle)\b/i.test(text)) detectedWeather = "rain";
-  else if (/\b(snow|snowy|schnee)\b/i.test(text)) detectedWeather = "snow";
-  else if (/\b(cold|freezing|frost|kalt)\b/i.test(text)) detectedWeather = "cold";
-  else if (/\b(dry|sunny|clear|trocken)\b/i.test(text)) detectedWeather = "dry";
-
-  return {
-    source: "smart-local-parser",
-    logs: Object.values(logs),
-    detectedWeather,
-    notes: text.trim(),
-  };
+  return { source: "smart-parser", logs: Object.values(logs) };
 }
 
-/**
- * Call Claude via local /api/claude proxy.
- */
-async function callClaude(system, prompt) {
+async function callClaude(system, prompt, maxTokens = 1100) {
   const res = await fetch("/api/claude", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       model: "claude-haiku-4-5-20251001",
-      max_tokens: 900,
+      max_tokens: maxTokens,
       system,
       messages: [{ role: "user", content: prompt }],
     }),
@@ -88,9 +163,6 @@ async function callClaude(system, prompt) {
   return data.content?.[0]?.text ?? "";
 }
 
-/**
- * Call Gemini directly from browser if user provided a key.
- */
 async function callGemini(apiKey, system, prompt) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
@@ -99,7 +171,7 @@ async function callGemini(apiKey, system, prompt) {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 900 },
+      generationConfig: { temperature: 0.25, maxOutputTokens: 1100 },
     }),
   });
   if (!res.ok) throw new Error(`Gemini ${res.status}`);
@@ -107,99 +179,137 @@ async function callGemini(apiKey, system, prompt) {
   return data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
 }
 
+async function runAI(system, prompt, geminiKey = "") {
+  if (geminiKey) return { source: "gemini-ai", text: await callGemini(geminiKey, system, prompt) };
+  return { source: "claude-ai", text: await callClaude(system, prompt) };
+}
+
 /**
- * Parse owner's evening log using Claude AI (or Gemini / local fallback).
+ * Parse evening log + let AI decide tomorrow's event/growth strategy & smart prompts.
  */
-export async function parseEveningNote(noteText, geminiKey = "") {
-  const system = `You extract structured bakery stall data from messy evening notes at the Nuremberg Christkindlesmarkt.
-Return ONLY valid JSON with this exact shape:
+export async function parseAndStrategizeWithAI({ noteText, forecastWeek, geminiKey = "" }) {
+  const system = `You are the AI Operations Director for a Nuremberg Christkindlesmarkt bakery stall.
+Extract structured stall logs from the owner's note AND analyze the live 7-day weather & event forecast.
+Return ONLY valid JSON:
 {
   "logs": [
     { "productId": "brezen" | "lebkuchen" | "bratwurst" | "stollen", "bakedToday": number, "leftoverToday": number, "soldOutHour": number | null }
   ],
-  "detectedWeather": "dry" | "cold" | "rain" | "snow" | null,
-  "notes": "short summary"
+  "growthSuggestions": [
+    { "title": "short title", "impact": "e.g. +€140/day", "action": "1-sentence actionable move" }
+  ],
+  "suggestedPrompts": [
+    "short question the owner can click to ask you next"
+  ]
 }
-Use 24h integer for soldOutHour (e.g. "3 pm" -> 15). If a product wasn't mentioned, omit it.`;
+Use 24h integer for soldOutHour ("3 pm" -> 15). Give 3 sharp growthSuggestions and 4 contextual suggestedPrompts.`;
+
+  const prompt = `Owner evening note: "${noteText}"
+Live 7-day Nuremberg forecast: ${JSON.stringify(forecastWeek.slice(0, 4))}`;
 
   try {
-    let raw = "";
-    if (geminiKey) {
-      raw = await callGemini(geminiKey, system, noteText);
-    } else {
-      raw = await callClaude(system, noteText);
-    }
-    const jsonMatch = raw.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("No JSON in AI response");
+    const res = await runAI(system, prompt, geminiKey);
+    const jsonMatch = res.text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error("Invalid AI JSON");
     const parsed = JSON.parse(jsonMatch[0]);
-    if (!Array.isArray(parsed.logs) || parsed.logs.length === 0) {
-      return parseNoteLocally(noteText);
-    }
+    const fallback = parseNoteLocally(noteText);
     return {
-      source: geminiKey ? "gemini-ai" : "claude-ai",
-      logs: parsed.logs,
-      detectedWeather: parsed.detectedWeather || null,
-      notes: parsed.notes || noteText,
+      source: res.source,
+      logs: Array.isArray(parsed.logs) && parsed.logs.length > 0 ? parsed.logs : fallback.logs,
+      growthSuggestions: Array.isArray(parsed.growthSuggestions) ? parsed.growthSuggestions : [],
+      suggestedPrompts: Array.isArray(parsed.suggestedPrompts) ? parsed.suggestedPrompts : [],
     };
   } catch {
-    return parseNoteLocally(noteText);
+    const fallback = parseNoteLocally(noteText);
+    return {
+      source: fallback.source,
+      logs: fallback.logs,
+      growthSuggestions: [
+        {
+          title: "Bundle Stollen + Glühwein-Spiced Lebkuchen",
+          impact: "+€110/weekend",
+          action: "Offer a €17.50 gift bundle on cold & snowy days to lift average order value by 22%.",
+        },
+        {
+          title: "Mid-Day Batch Split for Brezen",
+          impact: "-35% waste",
+          action: "Bake 65% of Brezen at 5 AM and 35% at 1 PM only if morning foot traffic is dry.",
+        },
+        {
+          title: "Pre-Order QR Sign at Stall",
+          impact: "+18% repeat buyers",
+          action: "Let corporate & bus-tour visitors reserve Stollen loaves for pickup before 5 PM.",
+        },
+      ],
+      suggestedPrompts: [
+        "How should I adjust pricing for Saturday's rush?",
+        "Which ingredient is my biggest profit bottleneck?",
+        "Write a 2-sentence supplier rush email for butter & flour",
+        "How do I cut rainy-day waste on Bratwurstbrötchen?",
+      ],
+    };
   }
 }
 
-/**
- * Generate a warm, concise owner briefing in plain English using Claude AI (with deterministic fallback).
- */
-export async function explainPlanWithAI(plan, ownerNote, geminiKey = "") {
+export async function explainPlanWithAI(plan, forecastTomorrow, ownerNote, geminiKey = "") {
   const system = `You are a concise, practical Nuremberg Christkindlesmarkt bakery advisor.
-Given tomorrow's verified bake plan and inventory status, write a crisp 3-sentence briefing for the owner:
-1) Highlight the biggest demand change (especially any early sell-out recovery or carryover savings).
-2) Mention any low-stock ingredient auto-order they should approve tonight.
-3) Give one encouraging operational tip for tomorrow morning's 5 AM bake.
+Write a crisp 3-sentence briefing for the owner based on verified math, live weather, and events:
+1) Highlight tomorrow's live weather/event impact and any early sell-out demand recovery.
+2) Note wrapped carryover savings or waste reduction.
+3) Highlight supplier auto-order urgency or 5 AM bake readiness.
 No markdown headers, no filler.`;
 
-  const prompt = `Owner note tonight: "${ownerNote}"
+  const prompt = `Note: "${ownerNote}"
+Tomorrow live forecast: ${JSON.stringify(forecastTomorrow)}
 Plan summary: ${JSON.stringify(plan.summary)}
 Products: ${JSON.stringify(plan.products.map((p) => ({ name: p.name, bake: p.bakeQuantity, carryover: p.usableCarryover, selloutBoost: p.selloutBoost })))}
-Auto-orders needed: ${JSON.stringify(plan.inventory.autoOrders)}`;
+Auto-orders: ${JSON.stringify(plan.inventory.autoOrders)}`;
 
   try {
-    const text = geminiKey
-      ? await callGemini(geminiKey, system, prompt)
-      : await callClaude(system, prompt);
-    if (text && text.trim().length > 15) {
-      return { source: geminiKey ? "gemini-ai" : "claude-ai", text: text.trim() };
+    const res = await runAI(system, prompt, geminiKey);
+    if (res.text && res.text.trim().length > 15) {
+      return { source: res.source, text: res.text.trim() };
     }
   } catch {
-    // Fallback below
+    // Deterministic summary below
   }
 
   const boosted = plan.products.filter((p) => p.selloutBoost > 0);
-  const carried = plan.products.filter((p) => p.usableCarryover > 0);
   const parts = [];
-
   if (boosted.length > 0) {
     parts.push(
-      `Early sell-out detected on ${boosted.map((b) => b.name).join(" & ")} — tomorrow's plan automatically recovers +${boosted.reduce((s, b) => s + b.selloutBoost, 0)} units of missed demand.`
+      `Live forecast for ${forecastTomorrow.dayLabel} (${forecastTomorrow.weatherLabel}, ${forecastTomorrow.tempMax}°C, ${forecastTomorrow.eventLabel}) combined with early sell-outs recovers +${boosted.reduce((s, b) => s + b.selloutBoost, 0)} units.`
     );
   } else {
     parts.push(
-      `Tomorrow's bake list totals ${plan.summary.totalBakeUnits} fresh units tuned for ${plan.tomorrowDay.toUpperCase()} (${plan.tomorrowWeather}, ${plan.tomorrowEvent.replace("_", " ")}).`
+      `Tomorrow (${forecastTomorrow.dayLabel}: ${forecastTomorrow.weatherLabel}, ${forecastTomorrow.tempMax}°C) calls for ${plan.summary.totalBakeUnits} fresh units.`
     );
   }
-
-  if (carried.length > 0) {
-    parts.push(
-      `Wrapped carryover saves you from baking ${plan.summary.totalCarryoverUnits} extra units (${carried.map((c) => `${c.usableCarryover} ${c.name}`).join(", ")}).`
-    );
+  if (plan.summary.totalCarryoverUnits > 0) {
+    parts.push(`Wrapped carryover reuses ${plan.summary.totalCarryoverUnits} units so you avoid over-baking.`);
   }
+  parts.push(
+    plan.inventory.autoOrders.length > 0
+      ? `Approve the ${plan.inventory.autoOrders.length} supplier auto-order(s) (€${plan.inventory.totalOrderCostEur.toFixed(2)}) tonight before 22:00.`
+      : `All raw ingredients are stocked and ready for the 5:00 AM bake.`
+  );
+  return { source: "verified-engine", text: parts.join(" ") };
+}
 
-  if (plan.inventory.autoOrders.length > 0) {
-    parts.push(
-      `Action needed tonight: ${plan.inventory.autoOrders.length} ingredient(s) will drop below minimum after tomorrow's bake — approve the €${plan.inventory.totalOrderCostEur.toFixed(2)} auto-order before 22:00.`
-    );
-  } else {
-    parts.push(`All raw ingredients are well-stocked for the 5:00 AM bake — print the kitchen sheet and get some rest!`);
+export async function askAICopilot(question, context, geminiKey = "") {
+  const system = `You are the ChristkindlBake AI Copilot for a Nuremberg bakery & market stall owner.
+Give fast, concrete, profit-focused answers in 3-5 sentences using the live plan, inventory, and 7-day forecast provided. Include exact numbers.`;
+
+  const prompt = `Owner question: "${question}"
+Live context: ${JSON.stringify(context)}`;
+
+  try {
+    const res = await runAI(system, prompt, geminiKey);
+    return { source: res.source, text: res.text.trim() };
+  } catch {
+    return {
+      source: "offline-advisor",
+      text: `Based on your current plan (${context.summary?.totalBakeUnits ?? 0} units tomorrow, ${context.summary?.autoOrderCount ?? 0} pending orders), prioritize restocking any low-threshold items first and shift 30% of fresh Brezen baking to a 1 PM second batch if rain is forecasted.`,
+    };
   }
-
-  return { source: "rule-engine", text: parts.join(" ") };
 }
