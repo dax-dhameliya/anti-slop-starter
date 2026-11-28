@@ -15,7 +15,7 @@ export const PRODUCTS = {
     costEur: 0.55,
     canCarryOver: false, // Fresh daily; leftovers cannot be sold next day
     weekdayBase: { mon: 160, tue: 170, wed: 180, thu: 190, fri: 230, sat: 280, sun: 240 },
-    ingredientsPerUnit: { flourKg: 0.08, butterKg: 0.01, packaging: 1 },
+    ingredientsPerUnit: { flourKg: 0.08, butterKg: 0.01, yeastKg: 0.004, saltLyeKg: 0.006, packaging: 1 },
   },
   lebkuchen: {
     id: "lebkuchen",
@@ -25,7 +25,7 @@ export const PRODUCTS = {
     costEur: 1.4,
     canCarryOver: true, // Wrapped; unsold stock carries over to tomorrow
     weekdayBase: { mon: 120, tue: 125, wed: 135, thu: 150, fri: 180, sat: 220, sun: 190 },
-    ingredientsPerUnit: { flourKg: 0.03, honeySpicesKg: 0.06, packaging: 1 },
+    ingredientsPerUnit: { flourKg: 0.03, honeySpicesKg: 0.06, sugarPeelKg: 0.03, packaging: 1 },
   },
   bratwurst: {
     id: "bratwurst",
@@ -35,7 +35,7 @@ export const PRODUCTS = {
     costEur: 1.65,
     canCarryOver: false,
     weekdayBase: { mon: 110, tue: 120, wed: 125, thu: 140, fri: 175, sat: 220, sun: 185 },
-    ingredientsPerUnit: { flourKg: 0.06, bratwurstPcs: 1, packaging: 1 },
+    ingredientsPerUnit: { flourKg: 0.06, yeastKg: 0.003, bratwurstPcs: 1, packaging: 1 },
   },
   stollen: {
     id: "stollen",
@@ -45,7 +45,7 @@ export const PRODUCTS = {
     costEur: 4.8,
     canCarryOver: true,
     weekdayBase: { mon: 30, tue: 32, wed: 35, thu: 40, fri: 50, sat: 65, sun: 55 },
-    ingredientsPerUnit: { flourKg: 0.35, butterKg: 0.14, honeySpicesKg: 0.12, packaging: 1 },
+    ingredientsPerUnit: { flourKg: 0.35, butterKg: 0.14, honeySpicesKg: 0.12, sugarPeelKg: 0.15, yeastKg: 0.02, packaging: 1 },
   },
 };
 
@@ -68,9 +68,12 @@ export const MARKET_CLOSE_HOUR = 21;
 export const MARKET_HOURS = MARKET_CLOSE_HOUR - MARKET_OPEN_HOUR; // 11 hours
 
 export const DEFAULT_INVENTORY = {
-  flourKg: { name: "Baking Flour (Mehl)", unit: "kg", stock: 42, minThreshold: 25, reorderQty: 50, unitCostEur: 1.35, supplier: "Franken Mühle GmbH" },
+  flourKg: { name: "Baking Flour (Mehl Type 550)", unit: "kg", stock: 42, minThreshold: 25, reorderQty: 50, unitCostEur: 1.35, supplier: "Franken Mühle GmbH" },
   butterKg: { name: "Alpine Butter", unit: "kg", stock: 12, minThreshold: 10, reorderQty: 20, unitCostEur: 7.2, supplier: "Bayern Molkerei" },
   honeySpicesKg: { name: "Honey & Lebkuchen Spices", unit: "kg", stock: 16, minThreshold: 12, reorderQty: 25, unitCostEur: 9.5, supplier: "Nürnberger Gewürzhaus" },
+  sugarPeelKg: { name: "Powdered Sugar & Candied Peel", unit: "kg", stock: 14, minThreshold: 10, reorderQty: 20, unitCostEur: 3.4, supplier: "Südzucker Großhandel" },
+  yeastKg: { name: "Fresh Baker's Yeast (Hefe)", unit: "kg", stock: 2.2, minThreshold: 1.5, reorderQty: 4, unitCostEur: 4.8, supplier: "Franken Bäckerbedarf" },
+  saltLyeKg: { name: "Pretzel Salt & Baking Lye", unit: "kg", stock: 3.5, minThreshold: 2.0, reorderQty: 5, unitCostEur: 2.9, supplier: "Franken Bäckerbedarf" },
   bratwurstPcs: { name: "Nürnberger Bratwürste", unit: "pcs", stock: 190, minThreshold: 150, reorderQty: 300, unitCostEur: 0.95, supplier: "Metzgerei Hofmann" },
   packaging: { name: "Festive Paper Bags & Wraps", unit: "pcs", stock: 450, minThreshold: 400, reorderQty: 1000, unitCostEur: 0.08, supplier: "PackFranken" },
 };

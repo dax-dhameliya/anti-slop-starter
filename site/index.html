@@ -330,26 +330,66 @@
 
         <!-- VIEW 4: INVENTORY & AUTO-ORDERS -->
         <section id="view-inventory" class="view" hidden>
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">Stockroom Value</span>
+              <strong id="invTotalValue" class="kpi-val">—</strong>
+              <span class="kpi-sub">raw materials on hand</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Materials Tracked</span>
+              <strong id="invItemCount" class="kpi-val">—</strong>
+              <span class="kpi-sub">active SKUs</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Low / Critical</span>
+              <strong id="invLowCount" class="kpi-val">—</strong>
+              <span class="kpi-sub">below minimum</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Reorder Total</span>
+              <strong id="invReorderCost" class="kpi-val">—</strong>
+              <span class="kpi-sub">auto-order queue</span>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-head">
-              <h2><i data-lucide="package" class="ico"></i> Raw Ingredient Inventory &amp; Auto-Order</h2>
-              <button id="resetInventoryBtn" type="button" class="btn btn-outline btn-sm">Reset Stock</button>
+              <h2><i data-lucide="package" class="ico"></i> Raw Material Inventory &amp; Recipe Consumption</h2>
+              <div style="display:flex;gap:0.45rem;flex-wrap:wrap">
+                <button id="deductBakeBtn" type="button" class="btn btn-primary btn-sm"><i data-lucide="minus-circle" class="ico-xs"></i> Deduct Tomorrow's Bake</button>
+                <button id="resetInventoryBtn" type="button" class="btn btn-outline btn-sm">Reset Stock</button>
+              </div>
             </div>
             <div class="table-wrap">
               <table class="inv-table">
                 <thead>
                   <tr>
-                    <th>Ingredient</th>
-                    <th>In Stock</th>
-                    <th>Needed Tomorrow</th>
+                    <th>Raw Material &amp; Supplier</th>
+                    <th>In Stock (Editable)</th>
+                    <th>Needed</th>
                     <th>After Bake</th>
                     <th>Status</th>
-                    <th>Quick Restock</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="inventoryBody"></tbody>
               </table>
             </div>
+
+            <details class="api-box" style="margin-top:0.85rem">
+              <summary>+ Add Custom Raw Material to Stockroom</summary>
+              <form id="addMaterialForm" class="add-material-grid">
+                <input id="matName" type="text" placeholder="Material name (e.g. Cinnamon)" required />
+                <input id="matUnit" type="text" placeholder="Unit (kg / pcs / L)" value="kg" required />
+                <input id="matStock" type="number" step="0.1" min="0" placeholder="Stock" required />
+                <input id="matMin" type="number" step="0.1" min="0" placeholder="Min Alert" required />
+                <input id="matReorder" type="number" step="0.1" min="1" placeholder="Reorder Qty" required />
+                <input id="matCost" type="number" step="0.01" min="0" placeholder="€/Unit" required />
+                <input id="matSupplier" type="text" placeholder="Supplier name" required />
+                <button type="submit" class="btn btn-primary btn-sm">Add Material</button>
+              </form>
+            </details>
 
             <div id="autoOrderBox" class="auto-order-box" hidden>
               <div class="auto-order-head">

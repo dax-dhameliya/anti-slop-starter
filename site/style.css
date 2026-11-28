@@ -515,6 +515,19 @@ textarea:focus, input:focus { outline: 2px solid var(--gold); outline-offset: 1p
 .status-low { color: var(--warn); font-weight: 700; }
 .status-critical { color: var(--danger); font-weight: 700; }
 
+.inv-input {
+  width: 74px;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+.add-material-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.65rem;
+}
+
 .auto-order-box { margin-top: 0.9rem; padding: 0.9rem; border-radius: 10px; background: var(--gold-soft); border: 1px solid var(--gold); }
 .auto-order-box[hidden] { display: none; }
 .auto-order-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem; margin-bottom: 0.65rem; }

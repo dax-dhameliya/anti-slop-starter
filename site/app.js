@@ -367,20 +367,38 @@ function renderPlan(plan, forecastDay) {
     )
     .join("");
 
+  const totalValue = Object.values(state.inventory).reduce((s, item) => s + item.stock * (item.unitCostEur || 0), 0);
+  const lowCount = plan.inventory.items.filter((i) => i.status !== "ok").length;
+  setText(byId("invTotalValue"), euro.format(totalValue));
+  setText(byId("invItemCount"), String(plan.inventory.items.length));
+  setText(byId("invLowCount"), String(lowCount));
+  setText(byId("invReorderCost"), euro.format(plan.inventory.totalOrderCostEur));
+
   byId("inventoryBody").innerHTML = plan.inventory.items
     .map((item) => {
       const pct = Math.max(4, Math.min(100, Math.round((item.projectedAfterBake / Math.max(1, item.minThreshold * 2)) * 100)));
+      const supplier = state.inventory[item.id]?.supplier || "Local Supplier";
       return `
       <tr>
         <td>
           <strong>${item.name}</strong>
+          <div class="muted" style="font-size:0.73rem">${supplier} · Min ${item.minThreshold} ${item.unit}</div>
           <div class="stock-bar-bg"><div class="stock-bar-fill fill-${item.status}" style="width:${pct}%"></div></div>
         </td>
-        <td>${item.currentStock} ${item.unit}</td>
+        <td>
+          <div style="display:flex;align-items:center;gap:0.3rem">
+            <input type="number" step="0.1" min="0" class="inv-input stock-edit" data-ing="${item.id}" value="${item.currentStock}" aria-label="${item.name} stock" />
+            <span>${item.unit}</span>
+          </div>
+        </td>
         <td>${item.neededTomorrow} ${item.unit}</td>
         <td>${item.projectedAfterBake} ${item.unit}</td>
         <td class="status-${item.status}">${item.status.toUpperCase()}</td>
-        <td><button type="button" class="btn btn-outline btn-xs restock-btn" data-ing="${item.id}">+Restock</button></td>
+        <td>
+          <div style="display:flex;gap:0.3rem">
+            <button type="button" class="btn btn-outline btn-xs restock-btn" data-ing="${item.id}">+Restock</button>
+          </div>
+        </td>
       </tr>`;
     })
     .join("");
@@ -712,6 +730,74 @@ function init() {
     state.orders = [];
     saveState();
     runFullLivePipeline(byId("eveningNote").value.trim(), false);
+  });
+
+  byId("inventoryBody").addEventListener("change", (e) => {
+    const input = e.target.closest(".stock-edit");
+    if (!input) return;
+    const ingId = input.dataset.ing;
+    const val = Math.max(0, Number(input.value || 0));
+    if (state.inventory[ingId]) {
+      state.inventory[ingId].stock = Number(val.toFixed(2));
+      saveState();
+      const day = liveForecast[selectedDayIndex];
+      const plan = buildBakePlan({
+        logs: state.lastLogs,
+        tomorrowDay: day?.dayKey ?? "sat",
+        tomorrowWeather: day?.weatherKey ?? "dry",
+        tomorrowEvent: day?.eventKey ?? "normal",
+        inventory: state.inventory,
+      });
+      renderPlan(plan, day);
+      showToast(`Updated ${state.inventory[ingId].name} stock to ${val} ${state.inventory[ingId].unit}`);
+    }
+  });
+
+  byId("deductBakeBtn")?.addEventListener("click", () => {
+    if (!currentPlan) return;
+    for (const item of currentPlan.inventory.items) {
+      if (state.inventory[item.id]) {
+        state.inventory[item.id].stock = Math.max(0, Number((state.inventory[item.id].stock - item.neededTomorrow).toFixed(2)));
+      }
+    }
+    saveState();
+    const day = liveForecast[selectedDayIndex];
+    const plan = buildBakePlan({
+      logs: state.lastLogs,
+      tomorrowDay: day?.dayKey ?? "sat",
+      tomorrowWeather: day?.weatherKey ?? "dry",
+      tomorrowEvent: day?.eventKey ?? "normal",
+      inventory: state.inventory,
+    });
+    renderPlan(plan, day);
+    showToast("Deducted raw materials used for bake!");
+  });
+
+  byId("addMaterialForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = byId("matName").value.trim();
+    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "_") + "_" + Date.now().toString().slice(-3);
+    state.inventory[id] = {
+      name,
+      unit: byId("matUnit").value.trim() || "kg",
+      stock: Number(byId("matStock").value || 0),
+      minThreshold: Number(byId("matMin").value || 5),
+      reorderQty: Number(byId("matReorder").value || 10),
+      unitCostEur: Number(byId("matCost").value || 1),
+      supplier: byId("matSupplier").value.trim() || "Local Supplier",
+    };
+    saveState();
+    e.target.reset();
+    const day = liveForecast[selectedDayIndex];
+    const plan = buildBakePlan({
+      logs: state.lastLogs,
+      tomorrowDay: day?.dayKey ?? "sat",
+      tomorrowWeather: day?.weatherKey ?? "dry",
+      tomorrowEvent: day?.eventKey ?? "normal",
+      inventory: state.inventory,
+    });
+    renderPlan(plan, day);
+    showToast(`Added ${name} to stockroom!`);
   });
 
   byId("clearHistoryBtn").addEventListener("click", () => {
