@@ -1,35 +1,50 @@
 # Rules for working in this project
 
-This project is a small helper for a real business. Wrong answers cost the owner money,
-so "looks finished" is not the bar. "The checks pass" is the bar.
+## 🏆 Hackathon Context — Nuremberg
+This is a hackathon project solving real-life business problems with AI.
+Owner: dax-dhameliya | Repo: github.com/dax-dhameliya/anti-slop-starter
+Live site: dax-dhameliya.github.io/anti-slop-starter
 
 ## The one rule
 
 Nothing is done until `node checks/all.mjs` says `RESULT: all checks passed`.
 Run it yourself before you say you are finished. A hook runs it too.
 
-## How to change the helper
+## Stack & tools available
+- **Runtime:** Node.js v24 (no framework needed, plain JS/HTML/CSS)
+- **Deploy:** GitHub Pages via pipeline (auto-deploys on push to main)
+- **MCP servers active:** filesystem, github-mcp, puppeteer
+- **Push live:** `git add . && git commit -m "msg" && git push`
 
-1. A new or changed business rule starts as a case in `cases/cases.json`, with the answer
-   the business owner confirmed and who confirmed it in `confirmedBy`.
-2. Run the checks and watch the new case fail.
-3. Change `site/quote.js` until every case passes.
+## How to build a new feature
+1. Add a test case in `cases/cases.json` with the expected correct answer first
+2. Run `node checks/all.mjs` — watch it fail (proves test is real)
+3. Build the feature in `site/` until all checks pass
+4. Commit and push — auto-deploys in ~30 seconds
+
+## Site structure
+- `site/index.html` — the UI (edit this for your project's frontend)
+- `site/quote.js` — the business logic (replace with your own logic)
+- `site/style.css` — the styles
+- `site/app.js` — event wiring
+- `cases/cases.json` — verified test cases
+- `checks/all.mjs` — runs everything
 
 ## What you must not do
+- Do not change an `expected` value or delete a case to make a check pass
+- Do not leave filler text in `site/`: no "Lorem ipsum", no "TODO", no "coming soon"
+- Do not weaken or remove checks, the hook or the pipeline
+- Do not invent prices, rates, or business rules — ask the human first
 
-- Do not change an `expected` value or delete a case to make a check pass. If a case looks
-  wrong, stop and ask the person. Only the business can change a right answer.
-- Do not edit `cases/retired.json` or a `confirmedBy` entry yourself. Those record what a
-  person in the business agreed to. Ask the person to make that change.
-- Do not invent prices, rates, rules or `confirmedBy` entries. If you do not know a rule, ask.
-- Do not weaken or remove a check, the hook or the pipeline to get to green.
-- Do not leave filler in `site/`: no unfinished markers, no sample text, no promises of
-  features that are not there.
+## When adding AI features
+- Keep API keys out of `site/` files (they are public on GitHub Pages)
+- Call AI APIs from a backend if needed, or use client-side API calls with env vars
+- Always add a test case that verifies the AI output is correct before shipping
 
-## Where things are
-
-- `site/` is what the customer sees. `site/quote.js` holds the business rules.
-- `cases/cases.json` holds the real cases and their confirmed answers.
-- `checks/` holds the checks. `checks/all.mjs` runs all of them: a self-test, the real cases,
-  a comparison with the last saved cases, and the slop scan.
-- `.claude/settings.json` wires the hook. `.github/workflows/pipeline.yml` is the pipeline.
+## Quick commands
+```bash
+node checks/all.mjs          # run all checks
+node checks/run-cases.mjs    # run only business logic tests
+node checks/slop-scan.mjs    # scan for filler text
+git add . && git commit -m "feat: your change" && git push  # deploy
+```
