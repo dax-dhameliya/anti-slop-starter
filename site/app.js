@@ -35,6 +35,7 @@ function loadState() {
       reminderTime: p.reminderTime || "20:30",
       lastLoggedDate: p.lastLoggedDate || null,
       lastLogs: p.lastLogs || [],
+      history: p.history || [],
     };
   } catch {
     return {
@@ -44,6 +45,7 @@ function loadState() {
       reminderTime: "20:30",
       lastLoggedDate: null,
       lastLogs: [],
+      history: [],
     };
   }
 }
@@ -95,6 +97,7 @@ function switchView(viewName) {
   const titles = {
     overview: "Live Stall Command Center",
     week: "7-Day AI Week & Revenue Planner",
+    history: "Daily Sales, Leftovers & Dead Stock Ledger",
     inventory: "Raw Inventory & Supplier Auto-Orders",
     copilot: "AI Growth & Margin Copilot",
   };
@@ -117,6 +120,150 @@ function renderForecastStrip() {
       </div>`
     )
     .join("");
+}
+
+function recordDayHistory(logs, todayForecast) {
+  let totalBaked = 0;
+  let totalSold = 0;
+  let totalCarried = 0;
+  let totalDeadUnits = 0;
+  let totalDeadCostEur = 0;
+  let totalRevenueEur = 0;
+
+  for (const log of logs) {
+    const prod = PRODUCTS[log.productId];
+    if (!prod) continue;
+    const baked = Number(log.bakedToday || 0);
+    const left = Math.min(baked, Number(log.leftoverToday || 0));
+    const sold = Math.max(0, baked - left);
+    const carried = prod.canCarryOver ? left : 0;
+    const dead = prod.canCarryOver ? 0 : left;
+
+    totalBaked += baked;
+    totalSold += sold;
+    totalCarried += carried;
+    totalDeadUnits += dead;
+    totalDeadCostEur += dead * prod.costEur;
+    totalRevenueEur += sold * prod.priceEur;
+  }
+
+  const sellThroughPct = totalBaked > 0 ? Math.round((totalSold / totalBaked) * 100) : 0;
+  const entry = {
+    date: new Date().toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }),
+    weatherLabel: todayForecast ? `${todayForecast.weatherIcon} ${todayForecast.weatherLabel}` : "Live",
+    eventLabel: todayForecast?.eventLabel || "Regular Market Day",
+    totalBaked,
+    totalSold,
+    totalCarried,
+    totalDeadUnits,
+    totalDeadCostEur: Number(totalDeadCostEur.toFixed(2)),
+    totalRevenueEur: Number(totalRevenueEur.toFixed(2)),
+    sellThroughPct,
+  };
+
+  state.history.unshift(entry);
+  state.history = state.history.slice(0, 30);
+  saveState();
+}
+
+function renderCharts() {
+  // 1. Animated 7-day Revenue Bar Chart
+  const weekPlans = liveForecast.map((d) => {
+    const p = buildBakePlan({
+      logs: state.lastLogs,
+      tomorrowDay: d.dayKey,
+      tomorrowWeather: d.weatherKey,
+      tomorrowEvent: d.eventKey,
+      inventory: state.inventory,
+    });
+    return { day: d, rev: estimateRevenue(p) };
+  });
+
+  const maxRev = Math.max(1, ...weekPlans.map((x) => x.rev));
+  const chartEl = byId("weekChart");
+  chartEl.innerHTML = weekPlans
+    .map(({ day, rev }) => {
+      const pct = Math.max(12, Math.round((rev / maxRev) * 100));
+      const isEvent = day.eventKey !== "normal";
+      return `
+      <div class="bar-col" title="${day.dayLabel}: ${euro.format(rev)} (${day.eventLabel})">
+        <span class="bar-val">${Math.round(rev)}€</span>
+        <div class="bar-fill ${isEvent ? "event-boost" : ""}" style="height: 0%" data-target-h="${pct}%"></div>
+        <span class="bar-label">${day.weatherIcon} ${day.dayKey.toUpperCase()}</span>
+      </div>`;
+    })
+    .join("");
+
+  requestAnimationFrame(() => {
+    chartEl.querySelectorAll(".bar-fill").forEach((bar) => {
+      bar.style.height = bar.dataset.targetH;
+    });
+  });
+
+  // 2. Animated Sell-Through vs Dead Stock Donut
+  const latest = state.history[0] || { totalSold: 0, totalDeadUnits: 0, totalCarried: 0, sellThroughPct: 0, totalDeadCostEur: 0 };
+  const radius = 50;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (latest.sellThroughPct / 100) * circumference;
+
+  byId("deadStockChart").innerHTML = `
+    <svg class="donut-svg" viewBox="0 0 120 120">
+      <circle class="donut-track" cx="60" cy="60" r="${radius}"></circle>
+      <circle class="donut-sold" cx="60" cy="60" r="${radius}"
+        stroke-dasharray="${circumference}"
+        stroke-dashoffset="${offset}"></circle>
+    </svg>
+    <div class="donut-legend">
+      <div><strong style="font-size:1.35rem">${latest.sellThroughPct}%</strong> Sell-Through</div>
+      <div><span class="legend-dot" style="background:var(--ok)"></span>Sold: <strong>${latest.totalSold}</strong> units</div>
+      <div><span class="legend-dot" style="background:var(--gold)"></span>Carried Over: <strong>${latest.totalCarried}</strong> units</div>
+      <div><span class="legend-dot" style="background:var(--danger)"></span>Dead Stock: <strong>${latest.totalDeadUnits}</strong> (${euro.format(latest.totalDeadCostEur)})</div>
+    </div>`;
+}
+
+function renderHistoryView(weatherEventInsights = []) {
+  const totalRev = state.history.reduce((s, h) => s + h.totalRevenueEur, 0);
+  const totalDead = state.history.reduce((s, h) => s + h.totalDeadUnits, 0);
+  const totalDeadCost = state.history.reduce((s, h) => s + h.totalDeadCostEur, 0);
+  const avgSell = state.history.length > 0
+    ? Math.round(state.history.reduce((s, h) => s + h.sellThroughPct, 0) / state.history.length)
+    : 0;
+
+  setText(byId("histTotalRev"), euro.format(totalRev));
+  setText(byId("histDeadUnits"), String(totalDead));
+  setText(byId("histDeadCost"), euro.format(totalDeadCost));
+  setText(byId("histSellThrough"), `${avgSell}%`);
+
+  byId("historyBody").innerHTML = state.history.length === 0
+    ? `<tr><td colspan="8" class="muted">No days logged yet. Submit an evening log to track sales and dead stock.</td></tr>`
+    : state.history
+        .map(
+          (h) => `
+        <tr>
+          <td><strong>${h.date}</strong></td>
+          <td>${h.weatherLabel} · ${h.eventLabel}</td>
+          <td>${h.totalBaked}</td>
+          <td>${h.totalSold}</td>
+          <td>${h.totalCarried}</td>
+          <td class="${h.totalDeadUnits > 20 ? "status-critical" : "status-ok"}">${h.totalDeadUnits}</td>
+          <td>${euro.format(h.totalDeadCostEur)}</td>
+          <td><strong>${euro.format(h.totalRevenueEur)}</strong></td>
+        </tr>`
+        )
+        .join("");
+
+  if (weatherEventInsights.length > 0) {
+    byId("weatherEventInsights").innerHTML = weatherEventInsights
+      .map(
+        (w) => `
+        <article class="growth-card">
+          <strong>${w.day}</strong>
+          <span class="growth-impact">${w.weatherEvent}</span>
+          <p class="muted small">${w.recommendation}</p>
+        </article>`
+      )
+      .join("");
+  }
 }
 
 function renderWeekTable() {
@@ -285,8 +432,16 @@ async function runFullLivePipeline(noteText = byId("eveningNote").value.trim(), 
     setLoaderStep("events", true, `Bavaria event feed synced (${liveForecast[1].eventLabel})`);
 
     const geminiKey = byId("geminiKey").value.trim();
-    const aiResult = await parseAndStrategizeWithAI({ noteText, forecastWeek: liveForecast, geminiKey });
+    const aiResult = await parseAndStrategizeWithAI({
+      noteText,
+      forecastWeek: liveForecast,
+      history: state.history,
+      geminiKey,
+    });
     state.lastLogs = aiResult.logs;
+    if (markAsLogged || state.history.length === 0) {
+      recordDayHistory(aiResult.logs, liveForecast[0]);
+    }
     if (markAsLogged) {
       state.lastLoggedDate = new Date().toISOString().slice(0, 10);
       hide(byId("reminderBanner"));
@@ -308,6 +463,8 @@ async function runFullLivePipeline(noteText = byId("eveningNote").value.trim(), 
     renderForecastStrip();
     renderPlan(plan, targetDay);
     renderWeekTable();
+    renderCharts();
+    renderHistoryView(aiResult.weatherEventInsights);
     renderGrowthAndPrompts(aiResult.growthSuggestions, aiResult.suggestedPrompts);
     setText(byId("liveContextLine"), `Live Nuremberg Forecast: ${targetDay.dayLabel} · ${targetDay.weatherIcon} ${targetDay.tempMax}°C · ${targetDay.eventLabel}`);
     setLoaderStep("math", true, "Verified bake plan & supplier auto-orders ready!");
@@ -436,13 +593,30 @@ function init() {
     runFullLivePipeline(byId("eveningNote").value.trim(), false);
   });
 
+  byId("clearHistoryBtn").addEventListener("click", () => {
+    state.history = [];
+    saveState();
+    renderCharts();
+    renderHistoryView();
+    showToast("Sales & dead stock history cleared.");
+  });
+
   byId("copilotForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const q = byId("copilotInput").value.trim();
     const ansBox = byId("copilotAnswer");
     show(ansBox);
     setText(ansBox, "🤖 Claude AI is thinking with your live stall data…");
-    const res = await askAICopilot(q, { summary: currentPlan?.summary, forecast: liveForecast.slice(0, 3), inventory: currentPlan?.inventory?.items }, byId("geminiKey").value.trim());
+    const res = await askAICopilot(
+      q,
+      {
+        summary: currentPlan?.summary,
+        forecast: liveForecast.slice(0, 4),
+        inventory: currentPlan?.inventory?.items,
+        recentHistory: state.history.slice(0, 5),
+      },
+      byId("geminiKey").value.trim()
+    );
     setText(ansBox, `${res.text}`);
   });
 

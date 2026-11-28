@@ -35,6 +35,7 @@
         <nav class="nav-list" aria-label="Dashboard sections">
           <button type="button" class="nav-btn active" data-view="overview">📊 Live Overview</button>
           <button type="button" class="nav-btn" data-view="week">📅 7-Day Week Plan</button>
+          <button type="button" class="nav-btn" data-view="history">📈 Sales &amp; Dead Stock</button>
           <button type="button" class="nav-btn" data-view="inventory">📦 Inventory &amp; Orders</button>
           <button type="button" class="nav-btn" data-view="copilot">🤖 AI Growth Copilot</button>
         </nav>
@@ -119,10 +120,29 @@
           <!-- Live 7-Day Weather & Event Strip -->
           <div class="card">
             <div class="card-head">
-              <h2>🌤️ Live Nuremberg 7-Day Weather &amp; Events</h2>
+              <h2>🌤️ Live Nuremberg 7-Day Weather &amp; Special Events</h2>
               <span id="liveFeedTag" class="tag">Open-Meteo + Bavaria Holidays</span>
             </div>
             <div id="forecastStrip" class="forecast-strip"></div>
+          </div>
+
+          <!-- Animated Charts Row -->
+          <div class="charts-grid">
+            <div class="card">
+              <div class="card-head">
+                <h2>📊 7-Day Revenue &amp; Bake Forecast</h2>
+                <span class="tag">Animated Live Graph</span>
+              </div>
+              <div id="weekChart" class="bar-chart" aria-label="7-day revenue forecast chart"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>🎯 Sell-Through vs. Dead Stock</h2>
+                <span id="sellThroughTag" class="tag">Today's Efficiency</span>
+              </div>
+              <div id="deadStockChart" class="donut-wrap"></div>
+            </div>
           </div>
 
           <div class="split-grid">
@@ -210,7 +230,65 @@
           </div>
         </section>
 
-        <!-- VIEW 3: INVENTORY & AUTO-ORDERS -->
+        <!-- VIEW 3: SALES, DEAD STOCK & DAILY HISTORY -->
+        <section id="view-history" class="view" hidden>
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">Total Logged Sales</span>
+              <strong id="histTotalRev" class="kpi-val">—</strong>
+              <span class="kpi-sub">cumulative revenue</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Total Dead Stock</span>
+              <strong id="histDeadUnits" class="kpi-val">—</strong>
+              <span class="kpi-sub">unsold wasted units</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Dead Stock Cost</span>
+              <strong id="histDeadCost" class="kpi-val">—</strong>
+              <span class="kpi-sub">ingredient loss</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Avg Sell-Through</span>
+              <strong id="histSellThrough" class="kpi-val">—</strong>
+              <span class="kpi-sub">units sold vs baked</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>📉 Daily Sales, Leftovers &amp; Dead Stock Ledger</h2>
+              <button id="clearHistoryBtn" type="button" class="btn btn-outline btn-sm">Clear History</button>
+            </div>
+            <div class="table-wrap">
+              <table class="inv-table">
+                <thead>
+                  <tr>
+                    <th>Date / Log</th>
+                    <th>Weather &amp; Event</th>
+                    <th>Baked</th>
+                    <th>Sold</th>
+                    <th>Carried Over</th>
+                    <th>Dead Stock</th>
+                    <th>Dead Cost</th>
+                    <th>Sales (€)</th>
+                  </tr>
+                </thead>
+                <tbody id="historyBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>🌦️ Weather-Linked Special Event Actions</h2>
+              <span class="tag">AI Recommendations</span>
+            </div>
+            <div id="weatherEventInsights" class="growth-grid"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: INVENTORY & AUTO-ORDERS -->
         <section id="view-inventory" class="view" hidden>
           <div class="card">
             <div class="card-head">

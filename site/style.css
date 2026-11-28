@@ -118,7 +118,65 @@ body {
 .topbar-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 
 .view[hidden] { display: none; }
-.view { display: grid; gap: 1rem; }
+.view { display: grid; gap: 1rem; animation: fadeSlideIn 0.28s ease-out; }
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 1rem;
+}
+@media (max-width: 960px) { .charts-grid { grid-template-columns: 1fr; } }
+
+.bar-chart {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.5rem;
+  align-items: end;
+  height: 185px;
+  padding-top: 1.25rem;
+}
+.bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 0.3rem;
+}
+.bar-val { font-size: 0.7rem; font-weight: 700; color: var(--muted); }
+.bar-fill {
+  width: 100%;
+  max-width: 38px;
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, var(--gold), var(--pine-bright));
+  transition: height 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  min-height: 8px;
+}
+.bar-fill.event-boost { background: linear-gradient(180deg, #f59e0b, #b45309); }
+.bar-label { font-size: 0.72rem; font-weight: 600; text-align: center; }
+
+.donut-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 1rem;
+  min-height: 170px;
+}
+.donut-svg { width: 132px; height: 132px; transform: rotate(-90deg); }
+.donut-track { fill: none; stroke: var(--line); stroke-width: 14; }
+.donut-sold {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 14;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.7s ease-out;
+}
+.donut-legend { display: grid; gap: 0.45rem; font-size: 0.84rem; }
+.legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 0.4rem; }
 
 .split-grid {
   display: grid;

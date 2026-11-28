@@ -187,25 +187,39 @@ async function runAI(system, prompt, geminiKey = "") {
 /**
  * Parse evening log + let AI decide tomorrow's event/growth strategy & smart prompts.
  */
-export async function parseAndStrategizeWithAI({ noteText, forecastWeek, geminiKey = "" }) {
+export async function parseAndStrategizeWithAI({ noteText, forecastWeek, history = [], geminiKey = "" }) {
   const system = `You are the AI Operations Director for a Nuremberg Christkindlesmarkt bakery stall.
-Extract structured stall logs from the owner's note AND analyze the live 7-day weather & event forecast.
+Extract structured stall logs from the owner's note AND analyze the live 7-day weather, special events, and past sales/dead-stock history.
 Return ONLY valid JSON:
 {
   "logs": [
     { "productId": "brezen" | "lebkuchen" | "bratwurst" | "stollen", "bakedToday": number, "leftoverToday": number, "soldOutHour": number | null }
   ],
+  "weatherEventInsights": [
+    { "day": "day label", "weatherEvent": "weather + event combo", "recommendation": "1-sentence action for this weather & event" }
+  ],
   "growthSuggestions": [
-    { "title": "short title", "impact": "e.g. +€140/day", "action": "1-sentence actionable move" }
+    { "title": "short title", "impact": "e.g. +€140/day", "action": "1-sentence actionable move referencing history or dead stock" }
   ],
   "suggestedPrompts": [
     "short question the owner can click to ask you next"
   ]
 }
-Use 24h integer for soldOutHour ("3 pm" -> 15). Give 3 sharp growthSuggestions and 4 contextual suggestedPrompts.`;
+Use 24h integer for soldOutHour ("3 pm" -> 15). Give 3 weatherEventInsights, 3 sharp growthSuggestions, and 4 contextual suggestedPrompts.`;
+
+  const recentHistory = history.slice(0, 7).map((h) => ({
+    date: h.date,
+    weather: h.weatherLabel,
+    event: h.eventLabel,
+    revenueEur: h.totalRevenueEur,
+    deadStockUnits: h.totalDeadUnits,
+    deadStockCostEur: h.totalDeadCostEur,
+    sellThroughPct: h.sellThroughPct,
+  }));
 
   const prompt = `Owner evening note: "${noteText}"
-Live 7-day Nuremberg forecast: ${JSON.stringify(forecastWeek.slice(0, 4))}`;
+Live 7-day Nuremberg forecast & events: ${JSON.stringify(forecastWeek.slice(0, 5))}
+Recent daily sales & dead-stock history: ${JSON.stringify(recentHistory)}`;
 
   try {
     const res = await runAI(system, prompt, geminiKey);
@@ -216,36 +230,49 @@ Live 7-day Nuremberg forecast: ${JSON.stringify(forecastWeek.slice(0, 4))}`;
     return {
       source: res.source,
       logs: Array.isArray(parsed.logs) && parsed.logs.length > 0 ? parsed.logs : fallback.logs,
+      weatherEventInsights: Array.isArray(parsed.weatherEventInsights) ? parsed.weatherEventInsights : [],
       growthSuggestions: Array.isArray(parsed.growthSuggestions) ? parsed.growthSuggestions : [],
       suggestedPrompts: Array.isArray(parsed.suggestedPrompts) ? parsed.suggestedPrompts : [],
     };
   } catch {
     const fallback = parseNoteLocally(noteText);
+    const dynamicInsights = forecastWeek.slice(0, 3).map((d) => ({
+      day: d.dayLabel,
+      weatherEvent: `${d.weatherIcon} ${d.weatherLabel} (${d.tempMax}°C) · ${d.eventLabel}`,
+      recommendation:
+        d.weatherKey === "rain"
+          ? "Rain lowers stroll traffic: bake 65% in the morning and hold 35% Brezen for an afternoon batch."
+          : d.weatherKey === "cold" || d.weatherKey === "snow"
+            ? "Crisp festive weather drives warm-snack demand: feature Bratwurstbrötchen & Stollen gift packs."
+            : "Dry market conditions favor high-margin Elisen-Lebkuchen displays at the front counter.",
+    }));
+
     return {
       source: fallback.source,
       logs: fallback.logs,
+      weatherEventInsights: dynamicInsights,
       growthSuggestions: [
         {
-          title: "Bundle Stollen + Glühwein-Spiced Lebkuchen",
-          impact: "+€110/weekend",
-          action: "Offer a €17.50 gift bundle on cold & snowy days to lift average order value by 22%.",
+          title: "Eliminate Dead Stock via 1 PM Batch Split",
+          impact: "-35% dead stock",
+          action: "Split fresh Brezen & Bratwurstbrötchen into morning (65%) and afternoon (35%) bakes based on live rain radar.",
         },
         {
-          title: "Mid-Day Batch Split for Brezen",
-          impact: "-35% waste",
-          action: "Bake 65% of Brezen at 5 AM and 35% at 1 PM only if morning foot traffic is dry.",
+          title: "Cold-Weather Stollen + Lebkuchen Bundle",
+          impact: "+€115/weekend",
+          action: "Offer a €17.50 wrapped gift duo on cold & snowy days to lift average ticket size by 22%.",
         },
         {
-          title: "Pre-Order QR Sign at Stall",
-          impact: "+18% repeat buyers",
-          action: "Let corporate & bus-tour visitors reserve Stollen loaves for pickup before 5 PM.",
+          title: "Recover Early 3 PM Sell-Out Demand",
+          impact: "+€180/day",
+          action: "Boost Lebkuchen production on Advent & bus-tour days when previous sell-outs occurred before 16:00.",
         },
       ],
       suggestedPrompts: [
-        "How should I adjust pricing for Saturday's rush?",
-        "Which ingredient is my biggest profit bottleneck?",
-        "Write a 2-sentence supplier rush email for butter & flour",
-        "How do I cut rainy-day waste on Bratwurstbrötchen?",
+        "Which product caused the most dead stock this week?",
+        "How should I adjust my bake for the upcoming weather & events?",
+        "Write a 2-sentence supplier rush order for low stock",
+        "How can I turn leftover Stollen into higher-margin gift packs?",
       ],
     };
   }
