@@ -210,24 +210,28 @@ async function runAI(system, prompt, geminiKey = "") {
  */
 export async function parseAndStrategizeWithAI({ noteText, forecastWeek, history = [], geminiKey = "" }) {
   const system = `You are the AI Operations Director for a Bavarian Christkindlesmarkt bakery stall.
-Extract structured stall logs from the owner's note AND analyze the live 7-day weather, special events, and past sales/dead-stock history.
+Be ultra-precise, calm, and scannable. Never write long paragraphs.
 Return ONLY valid JSON:
 {
   "logs": [
     { "productId": "brezen" | "lebkuchen" | "bratwurst" | "stollen", "bakedToday": number, "leftoverToday": number, "soldOutHour": number | null }
   ],
-  "briefing": "3 crisp sentences: tomorrow weather/event impact + sellout recovery, carryover/waste savings, and 5 AM bake/order action.",
+  "briefingBullets": [
+    { "label": "Weather & Event", "text": "max 12 words with exact temp/event impact" },
+    { "label": "Bake & Waste", "text": "max 12 words with exact sellout boost or carryover" },
+    { "label": "Action Tonight", "text": "max 12 words on supplier order or 5 AM prep" }
+  ],
   "weatherEventInsights": [
-    { "day": "day label", "weatherEvent": "weather + event combo", "recommendation": "1-sentence action for this weather & event" }
+    { "day": "short day", "weatherEvent": "weather + event", "recommendation": "1 short crisp action (max 14 words)" }
   ],
   "growthSuggestions": [
-    { "title": "short title", "impact": "e.g. +€140/day", "action": "1-sentence actionable move referencing history or dead stock" }
+    { "title": "short 4-word title", "impact": "e.g. +€140/day", "action": "1 short crisp sentence (max 15 words)" }
   ],
   "suggestedPrompts": [
-    "short question the owner can click to ask you next"
+    "short 6-word question"
   ]
 }
-Use 24h integer for soldOutHour ("3 pm" -> 15). Give 3 weatherEventInsights, 3 sharp growthSuggestions, and 4 contextual suggestedPrompts.`;
+Use 24h integer for soldOutHour ("3 pm" -> 15). Give 3 briefingBullets, 3 weatherEventInsights, 3 growthSuggestions, and 4 suggestedPrompts.`;
 
   const recentHistory = history.slice(0, 7).map((h) => ({
     date: h.date,
@@ -252,7 +256,7 @@ Recent daily sales & dead-stock history: ${JSON.stringify(recentHistory)}`;
     return {
       source: res.source,
       logs: Array.isArray(parsed.logs) && parsed.logs.length > 0 ? parsed.logs : fallback.logs,
-      briefing: typeof parsed.briefing === "string" ? parsed.briefing.trim() : "",
+      briefingBullets: Array.isArray(parsed.briefingBullets) ? parsed.briefingBullets : [],
       weatherEventInsights: Array.isArray(parsed.weatherEventInsights) ? parsed.weatherEventInsights : [],
       growthSuggestions: Array.isArray(parsed.growthSuggestions) ? parsed.growthSuggestions : [],
       suggestedPrompts: Array.isArray(parsed.suggestedPrompts) ? parsed.suggestedPrompts : [],
@@ -264,16 +268,16 @@ Recent daily sales & dead-stock history: ${JSON.stringify(recentHistory)}`;
       weatherEvent: `${d.weatherIcon} ${d.weatherLabel} (${d.tempMax}°C) · ${d.eventLabel}`,
       recommendation:
         d.weatherKey === "rain"
-          ? "Rain lowers stroll traffic: bake 65% in the morning and hold 35% Brezen for an afternoon batch."
+          ? "Rain alert: split Brezen into 65% morning & 35% 1 PM batch."
           : d.weatherKey === "cold" || d.weatherKey === "snow"
-            ? "Crisp festive weather drives warm-snack demand: feature Bratwurstbrötchen & Stollen gift packs."
-            : "Dry market conditions favor high-margin Elisen-Lebkuchen displays at the front counter.",
+            ? "Cold crowd: push warm Bratwurstbrötchen & Stollen gift packs."
+            : "Dry day: display high-margin Elisen-Lebkuchen at front counter.",
     }));
 
     return {
       source: fallback.source,
       logs: fallback.logs,
-      briefing: "",
+      briefingBullets: [],
       weatherEventInsights: dynamicInsights,
       growthSuggestions: [
         {
@@ -348,8 +352,8 @@ Auto-orders: ${JSON.stringify(plan.inventory.autoOrders)}`;
 }
 
 export async function askAICopilot(question, context, geminiKey = "", chatHistory = []) {
-  const system = `You are Max, the owner's warm, sharp Personal AI Bakery Assistant at the Nuremberg Christkindlesmarkt.
-Speak like a trusted right-hand manager in 2-4 crisp sentences. Reference exact live numbers from their stall, dead stock, weather, and events.`;
+  const system = `You are Max, a calm, precise Personal Bakery AI Assistant.
+Reply ONLY in 3 short, easy-to-read bullet points (use "• " prefix, max 14 words per bullet). Include exact numbers from the stall data. Never write long paragraphs.`;
 
   const messages = [
     ...chatHistory.slice(-6).map((m) => ({ role: m.role, content: m.content })),

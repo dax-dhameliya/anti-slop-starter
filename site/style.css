@@ -450,7 +450,43 @@ textarea:focus, input:focus { outline: 2px solid var(--gold); outline-offset: 1p
 
 /* Bake Grid & AI Briefing */
 .ai-briefing { border-left: 4px solid var(--gold); }
-.briefing-text { margin: 0; font-size: 0.93rem; line-height: 1.55; }
+.briefing-bullets { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.45rem; }
+.briefing-bullets li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  padding: 0.35rem 0.55rem;
+  border-radius: 8px;
+  background: var(--surface-alt);
+}
+.briefing-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--pine-bright);
+  white-space: nowrap;
+}
+@media (prefers-color-scheme: dark) { .briefing-label { color: var(--gold); } }
+
+.weather-tips-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+.weather-tip-pill {
+  font-size: 0.78rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  background: var(--gold-soft);
+  border: 1px solid rgba(212, 148, 42, 0.35);
+}
+.weather-tip-pill strong { display: block; font-size: 0.74rem; margin-bottom: 0.1rem; }
 
 .bake-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.7rem; }
 .bake-item {

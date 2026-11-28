@@ -522,14 +522,40 @@ async function runFullLivePipeline(noteText = byId("eveningNote").value.trim(), 
     setText(byId("liveContextLine"), `Live Forecast: ${targetDay.dayLabel} · ${targetDay.weatherIcon} ${targetDay.tempMax}°C · ${targetDay.eventLabel}`);
     setLoaderStep("math", true, "Verified bake plan & supplier auto-orders ready!");
 
-    if (aiResult.briefing) {
-      setText(byId("aiBriefingText"), aiResult.briefing);
-      setText(byId("briefingSource"), `${aiResult.source} + verified math`);
-    } else {
-      const briefing = await explainPlanWithAI(plan, targetDay, noteText, geminiKey);
-      setText(byId("aiBriefingText"), briefing.text);
-      setText(byId("briefingSource"), `${briefing.source} + verified math`);
+    const listEl = byId("aiBriefingList");
+    const tipsEl = byId("overviewWeatherTips");
+    let bullets = aiResult.briefingBullets;
+    if (!bullets || bullets.length === 0) {
+      const boosted = plan.products.filter((p) => p.selloutBoost > 0);
+      bullets = [
+        {
+          label: "Weather & Event",
+          text: `${targetDay.dayLabel}: ${targetDay.weatherIcon} ${targetDay.weatherLabel} (${targetDay.tempMax}°C) · ${targetDay.eventLabel}`,
+        },
+        {
+          label: "Bake & Waste",
+          text: boosted.length > 0
+            ? `${plan.summary.totalBakeUnits} units (+${boosted.reduce((s, b) => s + b.selloutBoost, 0)} sell-out recovery, ${plan.summary.totalCarryoverUnits} carried over)`
+            : `${plan.summary.totalBakeUnits} fresh units · ${plan.summary.totalCarryoverUnits} wrapped units reused`,
+        },
+        {
+          label: "Action Tonight",
+          text: plan.inventory.autoOrders.length > 0
+            ? `Approve ${plan.inventory.autoOrders.length} supplier auto-order(s) (${euro.format(plan.inventory.totalOrderCostEur)})`
+            : "All ingredients stocked — ready for 5:00 AM bake",
+        },
+      ];
     }
+    listEl.innerHTML = bullets
+      .map((b) => `<li><span class="briefing-label">${b.label}</span><span>${b.text}</span></li>`)
+      .join("");
+
+    tipsEl.innerHTML = (aiResult.weatherEventInsights || [])
+      .slice(0, 3)
+      .map((w) => `<div class="weather-tip-pill"><strong>${w.day} · ${w.weatherEvent}</strong>${w.recommendation}</div>`)
+      .join("");
+
+    setText(byId("briefingSource"), `${aiResult.source} + verified math`);
     refreshIcons();
   } catch (err) {
     showToast(`Live sync issue: ${err.message}`);
