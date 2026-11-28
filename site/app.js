@@ -54,6 +54,15 @@ let state = loadState();
 let liveForecast = [];
 let selectedDayIndex = 1; // Default to tomorrow (index 1 of 7-day forecast)
 let currentPlan = null;
+let weekChartInstance = null;
+let deadStockChartInstance = null;
+let chatHistory = [];
+
+function refreshIcons() {
+  if (window.lucide && typeof window.lucide.createIcons === "function") {
+    window.lucide.createIcons();
+  }
+}
 
 function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -167,7 +176,6 @@ function recordDayHistory(logs, todayForecast) {
 }
 
 function renderCharts() {
-  // 1. Animated 7-day Revenue Bar Chart
   const weekPlans = liveForecast.map((d) => {
     const p = buildBakePlan({
       logs: state.lastLogs,
@@ -176,49 +184,74 @@ function renderCharts() {
       tomorrowEvent: d.eventKey,
       inventory: state.inventory,
     });
-    return { day: d, rev: estimateRevenue(p) };
+    return { day: d, rev: Math.round(estimateRevenue(p)), units: p.summary.totalBakeUnits };
   });
 
-  const maxRev = Math.max(1, ...weekPlans.map((x) => x.rev));
-  const chartEl = byId("weekChart");
-  chartEl.innerHTML = weekPlans
-    .map(({ day, rev }) => {
-      const pct = Math.max(12, Math.round((rev / maxRev) * 100));
-      const isEvent = day.eventKey !== "normal";
-      return `
-      <div class="bar-col" title="${day.dayLabel}: ${euro.format(rev)} (${day.eventLabel})">
-        <span class="bar-val">${Math.round(rev)}€</span>
-        <div class="bar-fill ${isEvent ? "event-boost" : ""}" style="height: 0%" data-target-h="${pct}%"></div>
-        <span class="bar-label">${day.weatherIcon} ${day.dayKey.toUpperCase()}</span>
-      </div>`;
-    })
-    .join("");
-
-  requestAnimationFrame(() => {
-    chartEl.querySelectorAll(".bar-fill").forEach((bar) => {
-      bar.style.height = bar.dataset.targetH;
+  // 1. Chart.js 7-Day Revenue & Bake Units Chart
+  const weekCanvas = byId("weekChartCanvas");
+  if (weekCanvas && window.Chart) {
+    if (weekChartInstance) weekChartInstance.destroy();
+    weekChartInstance = new window.Chart(weekCanvas, {
+      type: "bar",
+      data: {
+        labels: weekPlans.map((w) => `${w.day.dayKey.toUpperCase()} (${w.day.tempMax}°C)`),
+        datasets: [
+          {
+            label: "Projected Revenue (€)",
+            data: weekPlans.map((w) => w.rev),
+            backgroundColor: weekPlans.map((w) => (w.day.eventKey !== "normal" ? "#d4942a" : "#1c5744")),
+            borderRadius: 6,
+          },
+          {
+            label: "Bake Units",
+            data: weekPlans.map((w) => w.units),
+            type: "line",
+            borderColor: "#d4942a",
+            backgroundColor: "rgba(212, 148, 42, 0.15)",
+            tension: 0.35,
+            yAxisID: "y1",
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 650 },
+        scales: {
+          y: { beginAtZero: true, title: { display: true, text: "EUR (€)" } },
+          y1: { beginAtZero: true, position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "Units" } },
+        },
+      },
     });
-  });
+  }
 
-  // 2. Animated Sell-Through vs Dead Stock Donut
-  const latest = state.history[0] || { totalSold: 0, totalDeadUnits: 0, totalCarried: 0, sellThroughPct: 0, totalDeadCostEur: 0 };
-  const radius = 50;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (latest.sellThroughPct / 100) * circumference;
-
-  byId("deadStockChart").innerHTML = `
-    <svg class="donut-svg" viewBox="0 0 120 120">
-      <circle class="donut-track" cx="60" cy="60" r="${radius}"></circle>
-      <circle class="donut-sold" cx="60" cy="60" r="${radius}"
-        stroke-dasharray="${circumference}"
-        stroke-dashoffset="${offset}"></circle>
-    </svg>
-    <div class="donut-legend">
-      <div><strong style="font-size:1.35rem">${latest.sellThroughPct}%</strong> Sell-Through</div>
-      <div><span class="legend-dot" style="background:var(--ok)"></span>Sold: <strong>${latest.totalSold}</strong> units</div>
-      <div><span class="legend-dot" style="background:var(--gold)"></span>Carried Over: <strong>${latest.totalCarried}</strong> units</div>
-      <div><span class="legend-dot" style="background:var(--danger)"></span>Dead Stock: <strong>${latest.totalDeadUnits}</strong> (${euro.format(latest.totalDeadCostEur)})</div>
-    </div>`;
+  // 2. Chart.js Sell-Through vs Dead Stock Doughnut
+  const latest = state.history[0] || { totalSold: 0, totalDeadUnits: 0, totalCarried: 0, sellThroughPct: 0 };
+  setText(byId("sellThroughTag"), `${latest.sellThroughPct}% Sell-Through`);
+  const donutCanvas = byId("deadStockCanvas");
+  if (donutCanvas && window.Chart) {
+    if (deadStockChartInstance) deadStockChartInstance.destroy();
+    deadStockChartInstance = new window.Chart(donutCanvas, {
+      type: "doughnut",
+      data: {
+        labels: ["Sold", "Carried Over", "Dead Stock"],
+        datasets: [
+          {
+            data: [latest.totalSold, latest.totalCarried, latest.totalDeadUnits],
+            backgroundColor: ["#15803d", "#d4942a", "#b91c1c"],
+            borderWidth: 0,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "66%",
+        animation: { duration: 650 },
+        plugins: { legend: { position: "bottom" } },
+      },
+    });
+  }
 }
 
 function renderHistoryView(weatherEventInsights = []) {
@@ -466,6 +499,7 @@ async function runFullLivePipeline(noteText = byId("eveningNote").value.trim(), 
     renderCharts();
     renderHistoryView(aiResult.weatherEventInsights);
     renderGrowthAndPrompts(aiResult.growthSuggestions, aiResult.suggestedPrompts);
+    refreshIcons();
     setText(byId("liveContextLine"), `Live Nuremberg Forecast: ${targetDay.dayLabel} · ${targetDay.weatherIcon} ${targetDay.tempMax}°C · ${targetDay.eventLabel}`);
     setLoaderStep("math", true, "Verified bake plan & supplier auto-orders ready!");
 
@@ -601,12 +635,32 @@ function init() {
     showToast("Sales & dead stock history cleared.");
   });
 
+  byId("openAssistantBtn").addEventListener("click", () => {
+    switchView("copilot");
+    byId("copilotInput").focus();
+  });
+
   byId("copilotForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const q = byId("copilotInput").value.trim();
-    const ansBox = byId("copilotAnswer");
-    show(ansBox);
-    setText(ansBox, "🤖 Claude AI is thinking with your live stall data…");
+    const input = byId("copilotInput");
+    const q = input.value.trim();
+    if (!q) return;
+    input.value = "";
+
+    const thread = byId("chatThread");
+    const userMsg = document.createElement("div");
+    userMsg.className = "chat-msg user";
+    userMsg.innerHTML = `<div class="chat-avatar"><i data-lucide="user" class="ico-xs"></i></div><div class="chat-bubble"></div>`;
+    userMsg.querySelector(".chat-bubble").textContent = q;
+    thread.appendChild(userMsg);
+
+    const typingMsg = document.createElement("div");
+    typingMsg.className = "chat-msg ai";
+    typingMsg.innerHTML = `<div class="chat-avatar"><i data-lucide="bot" class="ico-xs"></i></div><div class="chat-bubble">Max is analyzing your live stall data…</div>`;
+    thread.appendChild(typingMsg);
+    refreshIcons();
+    thread.scrollTop = thread.scrollHeight;
+
     const res = await askAICopilot(
       q,
       {
@@ -615,9 +669,13 @@ function init() {
         inventory: currentPlan?.inventory?.items,
         recentHistory: state.history.slice(0, 5),
       },
-      byId("geminiKey").value.trim()
+      byId("geminiKey").value.trim(),
+      chatHistory
     );
-    setText(ansBox, `${res.text}`);
+
+    typingMsg.querySelector(".chat-bubble").textContent = res.text;
+    chatHistory.push({ role: "user", content: q }, { role: "assistant", content: res.text });
+    thread.scrollTop = thread.scrollHeight;
   });
 
   byId("printSheetBtn").addEventListener("click", () => {
@@ -643,6 +701,7 @@ function init() {
     showToast(perm === "granted" ? "Browser notifications enabled!" : "Notifications blocked.");
   });
 
+  refreshIcons();
   runFullLivePipeline(byId("eveningNote").value.trim(), false);
 }
 

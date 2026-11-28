@@ -3,20 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>ChristkindlBake AI — Real-Time Bakery &amp; Stall OS</title>
+    <title>ChristkindlBake AI — Personal Bakery &amp; Stall Assistant</title>
     <link rel="stylesheet" href="style.css" />
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   </head>
   <body>
     <!-- Real-Time Pipeline Loader Overlay -->
     <div id="loaderOverlay" class="loader-overlay" hidden aria-live="polite">
       <div class="loader-modal">
         <div class="spinner" aria-hidden="true"></div>
-        <h3>Running Real-Time AI &amp; Forecast Engine</h3>
+        <h3>Syncing Your Personal AI Assistant</h3>
         <ul id="loaderSteps" class="loader-steps">
-          <li data-lstep="weather">⏳ Fetching live Nuremberg 7-day weather (Open-Meteo)…</li>
-          <li data-lstep="events">⏳ Checking Bavaria holidays &amp; market events…</li>
-          <li data-lstep="ai">⏳ Claude AI parsing log &amp; generating growth strategy…</li>
-          <li data-lstep="math">⏳ Computing verified bake math &amp; supplier auto-orders…</li>
+          <li data-lstep="weather"><i data-lucide="cloud-sun" class="ico"></i> Fetching live Nuremberg 7-day weather…</li>
+          <li data-lstep="events"><i data-lucide="calendar-heart" class="ico"></i> Checking Bavaria holidays &amp; market events…</li>
+          <li data-lstep="ai"><i data-lucide="sparkles" class="ico"></i> Claude AI analyzing stall log &amp; history…</li>
+          <li data-lstep="math"><i data-lucide="calculator" class="ico"></i> Computing verified bake math &amp; auto-orders…</li>
         </ul>
       </div>
     </div>
@@ -25,19 +27,19 @@
       <!-- Productive SaaS Sidebar -->
       <aside class="sidebar">
         <div class="sidebar-brand">
-          <span class="brand-icon" aria-hidden="true">🎄</span>
+          <span class="brand-icon" aria-hidden="true"><i data-lucide="croissant"></i></span>
           <div>
             <strong>ChristkindlBake</strong>
-            <span>Nuremberg Stall OS</span>
+            <span>Personal AI Stall OS</span>
           </div>
         </div>
 
         <nav class="nav-list" aria-label="Dashboard sections">
-          <button type="button" class="nav-btn active" data-view="overview">📊 Live Overview</button>
-          <button type="button" class="nav-btn" data-view="week">📅 7-Day Week Plan</button>
-          <button type="button" class="nav-btn" data-view="history">📈 Sales &amp; Dead Stock</button>
-          <button type="button" class="nav-btn" data-view="inventory">📦 Inventory &amp; Orders</button>
-          <button type="button" class="nav-btn" data-view="copilot">🤖 AI Growth Copilot</button>
+          <button type="button" class="nav-btn active" data-view="overview"><i data-lucide="layout-dashboard" class="ico"></i> Live Overview</button>
+          <button type="button" class="nav-btn" data-view="week"><i data-lucide="calendar-days" class="ico"></i> 7-Day Week Plan</button>
+          <button type="button" class="nav-btn" data-view="history"><i data-lucide="trending-up" class="ico"></i> Sales &amp; Dead Stock</button>
+          <button type="button" class="nav-btn" data-view="inventory"><i data-lucide="package-check" class="ico"></i> Inventory &amp; Orders</button>
+          <button type="button" class="nav-btn" data-view="copilot"><i data-lucide="bot" class="ico"></i> Personal AI Assistant</button>
         </nav>
 
         <div class="sidebar-card">
@@ -59,7 +61,7 @@
 
         <div class="sidebar-footer">
           <span id="aiStatusPill" class="pill pill-neutral">AI: Checking…</span>
-          <button id="refreshLiveBtn" type="button" class="btn btn-ghost btn-xs">↻ Sync Live Data</button>
+          <button id="refreshLiveBtn" type="button" class="btn btn-ghost btn-xs"><i data-lucide="refresh-cw" class="ico-sm"></i> Sync Live Data</button>
         </div>
       </aside>
 
@@ -71,15 +73,16 @@
             <p id="liveContextLine" class="muted small">Connecting to live Nuremberg weather &amp; Bavaria event feed…</p>
           </div>
           <div class="topbar-actions">
-            <button id="testReminderBtn" type="button" class="btn btn-outline btn-sm">🔔 Test Reminder</button>
-            <button id="printSheetBtn" type="button" class="btn btn-gold btn-sm">🖨️ 5 AM Bake Sheet</button>
+            <button id="openAssistantBtn" type="button" class="btn btn-primary btn-sm"><i data-lucide="message-square-sparkles" class="ico-sm"></i> Ask Assistant</button>
+            <button id="testReminderBtn" type="button" class="btn btn-outline btn-sm"><i data-lucide="bell-ring" class="ico-sm"></i> Reminder</button>
+            <button id="printSheetBtn" type="button" class="btn btn-gold btn-sm"><i data-lucide="printer" class="ico-sm"></i> 5 AM Sheet</button>
           </div>
         </header>
 
         <!-- Persistent Missed-Log Reminder Banner -->
         <div id="reminderBanner" class="reminder-banner" role="alert" hidden>
           <div class="reminder-content">
-            <span>⏰</span>
+            <i data-lucide="alarm-clock" class="ico"></i>
             <div>
               <strong id="reminderTitle">Evening Log Reminder</strong>
               <p id="reminderText">Log today's leftovers so tomorrow's 5 AM bake list &amp; auto-orders are ready.</p>
@@ -93,69 +96,66 @@
 
         <!-- VIEW 1: LIVE OVERVIEW -->
         <section id="view-overview" class="view active">
-          <!-- KPI Strip -->
           <div class="kpi-grid">
             <div class="kpi-card">
-              <span class="kpi-label">Bake Tomorrow</span>
+              <span class="kpi-label"><i data-lucide="flame" class="ico-xs"></i> Bake Tomorrow</span>
               <strong id="kpiBakeTotal" class="kpi-val">—</strong>
               <span class="kpi-sub">fresh units</span>
             </div>
             <div class="kpi-card">
-              <span class="kpi-label">Est. Daily Revenue</span>
+              <span class="kpi-label"><i data-lucide="euro" class="ico-xs"></i> Est. Daily Revenue</span>
               <strong id="kpiRevenue" class="kpi-val">—</strong>
               <span class="kpi-sub">projected gross</span>
             </div>
             <div class="kpi-card">
-              <span class="kpi-label">Value Protected</span>
+              <span class="kpi-label"><i data-lucide="shield-check" class="ico-xs"></i> Value Protected</span>
               <strong id="kpiSavedEur" class="kpi-val">—</strong>
               <span class="kpi-sub">sellout + waste recovery</span>
             </div>
             <div class="kpi-card">
-              <span class="kpi-label">Auto-Orders</span>
+              <span class="kpi-label"><i data-lucide="truck" class="ico-xs"></i> Auto-Orders</span>
               <strong id="kpiOrders" class="kpi-val">—</strong>
               <span class="kpi-sub">pending tonight</span>
             </div>
           </div>
 
-          <!-- Live 7-Day Weather & Event Strip -->
           <div class="card">
             <div class="card-head">
-              <h2>🌤️ Live Nuremberg 7-Day Weather &amp; Special Events</h2>
+              <h2><i data-lucide="cloud-sun-rain" class="ico"></i> Live Nuremberg 7-Day Weather &amp; Special Events</h2>
               <span id="liveFeedTag" class="tag">Open-Meteo + Bavaria Holidays</span>
             </div>
             <div id="forecastStrip" class="forecast-strip"></div>
           </div>
 
-          <!-- Animated Charts Row -->
+          <!-- Chart.js Graphs Row -->
           <div class="charts-grid">
             <div class="card">
               <div class="card-head">
-                <h2>📊 7-Day Revenue &amp; Bake Forecast</h2>
-                <span class="tag">Animated Live Graph</span>
+                <h2><i data-lucide="bar-chart-3" class="ico"></i> 7-Day Revenue &amp; Bake Forecast</h2>
+                <span class="tag">Chart.js Live</span>
               </div>
-              <div id="weekChart" class="bar-chart" aria-label="7-day revenue forecast chart"></div>
+              <div class="chart-box"><canvas id="weekChartCanvas"></canvas></div>
             </div>
 
             <div class="card">
               <div class="card-head">
-                <h2>🎯 Sell-Through vs. Dead Stock</h2>
-                <span id="sellThroughTag" class="tag">Today's Efficiency</span>
+                <h2><i data-lucide="pie-chart" class="ico"></i> Sell-Through vs. Dead Stock</h2>
+                <span id="sellThroughTag" class="tag">Efficiency</span>
               </div>
-              <div id="deadStockChart" class="donut-wrap"></div>
+              <div class="chart-box-sm"><canvas id="deadStockCanvas"></canvas></div>
             </div>
           </div>
 
           <div class="split-grid">
-            <!-- Evening Log Form -->
             <div class="card">
               <div class="card-head">
-                <h2>1. Evening Stall Log</h2>
+                <h2><i data-lucide="clipboard-edit" class="ico"></i> 1. Evening Stall Log</h2>
                 <span class="tag">Voice or Text</span>
               </div>
               <div class="preset-row">
-                <button type="button" class="chip" data-preset="rainySellout">🌧️ Rainy + Sell-Out</button>
-                <button type="button" class="chip" data-preset="openingRush">✨ Opening Rush</button>
-                <button type="button" class="chip" data-preset="quietLeftovers">❄️ Cold + Carryover</button>
+                <button type="button" class="chip" data-preset="rainySellout"><i data-lucide="cloud-rain" class="ico-xs"></i> Rainy + Sell-Out</button>
+                <button type="button" class="chip" data-preset="openingRush"><i data-lucide="sparkles" class="ico-xs"></i> Opening Rush</button>
+                <button type="button" class="chip" data-preset="quietLeftovers"><i data-lucide="snowflake" class="ico-xs"></i> Cold + Carryover</button>
               </div>
               <form id="logForm" class="stack-sm">
                 <textarea
@@ -166,7 +166,7 @@
                 >Brezen: baked 200, 15 left. Lebkuchen: baked 150, sold out at 3 pm. Stollen: baked 40, 10 left. Bratwurstbrötchen: baked 140, 30 left.</textarea>
 
                 <div class="voice-row">
-                  <button id="voiceBtn" type="button" class="btn btn-outline btn-sm">🎤 Speak Note</button>
+                  <button id="voiceBtn" type="button" class="btn btn-outline btn-sm"><i data-lucide="mic" class="ico-sm"></i> Speak Note</button>
                   <span id="voiceStatus" class="muted small"></span>
                 </div>
 
@@ -176,16 +176,21 @@
                 </details>
 
                 <button id="generateBtn" type="submit" class="btn btn-primary btn-lg">
-                  ⚡ Run Real-Time AI Plan
+                  <i data-lucide="zap" class="ico-sm"></i> Run Real-Time AI Plan
                 </button>
               </form>
             </div>
 
-            <!-- AI Briefing + Tomorrow Bake List -->
             <div class="stack">
               <div class="card ai-briefing">
                 <div class="card-head">
-                  <h2>🤖 Claude AI Live Briefing</h2>
+                  <div class="assistant-badge">
+                    <span class="avatar-ai"><i data-lucide="bot" class="ico-sm"></i></span>
+                    <div>
+                      <h2 style="margin:0">Personal AI Briefing</h2>
+                      <span class="muted small">Your Nuremberg Bakery Advisor</span>
+                    </div>
+                  </div>
                   <span id="briefingSource" class="tag">Live Sync</span>
                 </div>
                 <p id="aiBriefingText" class="briefing-text"></p>
@@ -193,7 +198,7 @@
 
               <div class="card">
                 <div class="card-head">
-                  <h2>2. Tomorrow's Verified 5:00 AM Bake List</h2>
+                  <h2><i data-lucide="chef-hat" class="ico"></i> 2. Tomorrow's Verified 5:00 AM Bake List</h2>
                   <span id="planContextTag" class="tag">Auto-Synced</span>
                 </div>
                 <div id="bakeCards" class="bake-grid"></div>
@@ -206,11 +211,10 @@
         <section id="view-week" class="view" hidden>
           <div class="card">
             <div class="card-head">
-              <h2>📅 Full 7-Day AI Bake &amp; Revenue Forecast</h2>
+              <h2><i data-lucide="calendar-days" class="ico"></i> Full 7-Day AI Bake &amp; Revenue Forecast</h2>
               <span class="tag">Driven by Live Weather + Holidays</span>
             </div>
-            <p class="muted small">Click any day below to inspect its exact bake quantities, expected revenue, and weather/event multipliers.</p>
-            <div id="weekTableWrap" class="table-wrap">
+            <div class="table-wrap">
               <table class="inv-table">
                 <thead>
                   <tr>
@@ -257,7 +261,7 @@
 
           <div class="card">
             <div class="card-head">
-              <h2>📉 Daily Sales, Leftovers &amp; Dead Stock Ledger</h2>
+              <h2><i data-lucide="history" class="ico"></i> Daily Sales, Leftovers &amp; Dead Stock Ledger</h2>
               <button id="clearHistoryBtn" type="button" class="btn btn-outline btn-sm">Clear History</button>
             </div>
             <div class="table-wrap">
@@ -281,7 +285,7 @@
 
           <div class="card">
             <div class="card-head">
-              <h2>🌦️ Weather-Linked Special Event Actions</h2>
+              <h2><i data-lucide="sparkles" class="ico"></i> Weather-Linked Special Event Actions</h2>
               <span class="tag">AI Recommendations</span>
             </div>
             <div id="weatherEventInsights" class="growth-grid"></div>
@@ -292,7 +296,7 @@
         <section id="view-inventory" class="view" hidden>
           <div class="card">
             <div class="card-head">
-              <h2>📦 Raw Ingredient Inventory &amp; Auto-Order</h2>
+              <h2><i data-lucide="package" class="ico"></i> Raw Ingredient Inventory &amp; Auto-Order</h2>
               <button id="resetInventoryBtn" type="button" class="btn btn-outline btn-sm">Reset Stock</button>
             </div>
             <div class="table-wrap">
@@ -314,10 +318,10 @@
             <div id="autoOrderBox" class="auto-order-box" hidden>
               <div class="auto-order-head">
                 <div>
-                  <h3>🚚 Automatic Supplier Reorder Queue</h3>
+                  <h3><i data-lucide="truck" class="ico"></i> Automatic Supplier Reorder Queue</h3>
                   <p id="autoOrderSummary" class="muted small"></p>
                 </div>
-                <button id="approveAllOrdersBtn" type="button" class="btn btn-gold">✅ Approve &amp; Order All</button>
+                <button id="approveAllOrdersBtn" type="button" class="btn btn-gold"><i data-lucide="check-circle-2" class="ico-sm"></i> Approve &amp; Order All</button>
               </div>
               <div id="autoOrderList" class="order-list"></div>
             </div>
@@ -329,27 +333,43 @@
           </div>
         </section>
 
-        <!-- VIEW 4: AI GROWTH COPILOT & PROMPT SUGGESTIONS -->
+        <!-- VIEW 5: PERSONAL AI ASSISTANT & GROWTH -->
         <section id="view-copilot" class="view" hidden>
           <div class="card">
             <div class="card-head">
-              <h2>🚀 AI Growth &amp; Margin Opportunities</h2>
-              <span class="tag">Auto-Generated from Live Data</span>
+              <h2><i data-lucide="rocket" class="ico"></i> AI Growth &amp; Margin Opportunities</h2>
+              <span class="tag">Tailored to Your Stall</span>
             </div>
             <div id="growthCards" class="growth-grid"></div>
           </div>
 
-          <div class="card">
+          <div class="card assistant-chat-card">
             <div class="card-head">
-              <h2>💬 Ask Your AI Business Copilot</h2>
-              <span class="tag">Smart Prompt Suggestions</span>
+              <div class="assistant-badge">
+                <span class="avatar-ai"><i data-lucide="bot" class="ico-sm"></i></span>
+                <div>
+                  <h2 style="margin:0">Max — Your Personal Bakery AI Assistant</h2>
+                  <span class="muted small">Knows your live inventory, dead stock, weather &amp; Bavaria events</span>
+                </div>
+              </div>
+              <span class="tag">Multi-Turn Memory</span>
             </div>
+
             <div id="promptChips" class="preset-row"></div>
+
+            <div id="chatThread" class="chat-thread">
+              <div class="chat-msg ai">
+                <div class="chat-avatar"><i data-lucide="bot" class="ico-xs"></i></div>
+                <div class="chat-bubble">
+                  Good afternoon! I'm Max, your personal Nuremberg stall assistant. Ask me anything about tomorrow's bake, cutting dead stock, or pricing for the upcoming weather &amp; events.
+                </div>
+              </div>
+            </div>
+
             <form id="copilotForm" class="copilot-form">
-              <input id="copilotInput" type="text" placeholder="Ask anything: pricing, staffing, rainy-day strategy, supplier negotiation…" required />
-              <button id="copilotSendBtn" type="submit" class="btn btn-primary">Ask AI</button>
+              <input id="copilotInput" type="text" placeholder="Message Max (e.g. 'How do I cut rainy-day waste?')" required />
+              <button id="copilotSendBtn" type="submit" class="btn btn-primary"><i data-lucide="send" class="ico-sm"></i> Send</button>
             </form>
-            <div id="copilotAnswer" class="copilot-answer" hidden></div>
           </div>
         </section>
       </div>

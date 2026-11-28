@@ -323,20 +323,37 @@ Auto-orders: ${JSON.stringify(plan.inventory.autoOrders)}`;
   return { source: "verified-engine", text: parts.join(" ") };
 }
 
-export async function askAICopilot(question, context, geminiKey = "") {
-  const system = `You are the ChristkindlBake AI Copilot for a Nuremberg bakery & market stall owner.
-Give fast, concrete, profit-focused answers in 3-5 sentences using the live plan, inventory, and 7-day forecast provided. Include exact numbers.`;
+export async function askAICopilot(question, context, geminiKey = "", chatHistory = []) {
+  const system = `You are Max, the owner's warm, sharp Personal AI Bakery Assistant at the Nuremberg Christkindlesmarkt.
+Speak like a trusted right-hand manager in 2-4 crisp sentences. Reference exact live numbers from their stall, dead stock, weather, and events.`;
 
-  const prompt = `Owner question: "${question}"
-Live context: ${JSON.stringify(context)}`;
+  const messages = [
+    ...chatHistory.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+    { role: "user", content: `Question: "${question}"\nLive stall context: ${JSON.stringify(context)}` },
+  ];
 
   try {
-    const res = await runAI(system, prompt, geminiKey);
-    return { source: res.source, text: res.text.trim() };
+    if (geminiKey) {
+      const res = await callGemini(geminiKey, system, messages.map((m) => `${m.role}: ${m.content}`).join("\n"));
+      return { source: "gemini-ai", text: res.trim() };
+    }
+    const res = await fetch("/api/claude", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-haiku-4-5-20251001",
+        max_tokens: 600,
+        system,
+        messages,
+      }),
+    });
+    if (!res.ok) throw new Error(`Claude proxy ${res.status}`);
+    const data = await res.json();
+    return { source: "claude-ai", text: (data.content?.[0]?.text ?? "").trim() };
   } catch {
     return {
       source: "offline-advisor",
-      text: `Based on your current plan (${context.summary?.totalBakeUnits ?? 0} units tomorrow, ${context.summary?.autoOrderCount ?? 0} pending orders), prioritize restocking any low-threshold items first and shift 30% of fresh Brezen baking to a 1 PM second batch if rain is forecasted.`,
+      text: `Based on your live plan (${context.summary?.totalBakeUnits ?? 0} units tomorrow, ${context.summary?.autoOrderCount ?? 0} pending orders), prioritize restocking any low-threshold items first and split fresh Brezen into a 65% morning / 35% 1 PM batch if rain is forecasted.`,
     };
   }
 }
