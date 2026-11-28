@@ -334,6 +334,17 @@ function renderPlan(plan, forecastDay) {
   setText(byId("kpiSavedEur"), euro.format(plan.summary.totalPotentialSavedEur));
   setText(byId("kpiOrders"), String(plan.summary.autoOrderCount));
 
+  const orderBadge = byId("navOrderBadge");
+  if (orderBadge) {
+    orderBadge.textContent = String(plan.summary.autoOrderCount);
+    orderBadge.hidden = plan.summary.autoOrderCount === 0;
+  }
+  const histBadge = byId("navHistoryBadge");
+  if (histBadge) {
+    histBadge.textContent = String(state.history.length);
+    histBadge.hidden = state.history.length === 0;
+  }
+
   if (forecastDay) {
     setText(byId("planContextTag"), `${forecastDay.dayLabel} · ${forecastDay.weatherIcon} ${forecastDay.tempMax}°C · ${forecastDay.eventLabel}`);
   }
@@ -456,8 +467,9 @@ async function runFullLivePipeline(noteText = byId("eveningNote").value.trim(), 
   setLoaderStep("math", false, "Computing verified bake math & supplier auto-orders…");
 
   try {
-    const weather = await fetchLiveNurembergWeather();
-    setLoaderStep("weather", true, `Live Nuremberg weather loaded (${weather[1].tempMax}°C ${weather[1].weatherLabel})`);
+    const locationKey = byId("stallLocation")?.value || "nuremberg";
+    const weather = await fetchLiveNurembergWeather(locationKey);
+    setLoaderStep("weather", true, `Live weather loaded (${weather[1].tempMax}°C ${weather[1].weatherLabel})`);
 
     const events = await fetchLiveBavariaEvents(weather.map((w) => w.date));
     const eventMap = new Map(events.map((e) => [e.date, e]));
@@ -567,7 +579,43 @@ function init() {
   checkAIProxyHealth();
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => switchView(btn.dataset.view));
+    btn.addEventListener("click", () => {
+      switchView(btn.dataset.view);
+      byId("sidebar")?.classList.remove("open");
+    });
+  });
+
+  document.querySelectorAll("#checklist li[data-goto]").forEach((li) => {
+    li.addEventListener("click", () => {
+      switchView(li.dataset.goto);
+      byId("sidebar")?.classList.remove("open");
+    });
+  });
+
+  byId("openSidebarBtn")?.addEventListener("click", () => byId("sidebar")?.classList.add("open"));
+  byId("closeSidebarBtn")?.addEventListener("click", () => byId("sidebar")?.classList.remove("open"));
+
+  byId("stallLocation")?.addEventListener("change", () => {
+    runFullLivePipeline(byId("eveningNote").value.trim(), false);
+  });
+
+  byId("exportCsvBtn")?.addEventListener("click", () => {
+    if (state.history.length === 0) {
+      showToast("Log at least one day first to export CSV.");
+      return;
+    }
+    const headers = ["Date", "Weather", "Event", "Baked", "Sold", "CarriedOver", "DeadStock", "DeadCostEUR", "RevenueEUR"];
+    const rows = state.history.map((h) =>
+      [h.date, h.weatherLabel, h.eventLabel, h.totalBaked, h.totalSold, h.totalCarried, h.totalDeadUnits, h.totalDeadCostEur, h.totalRevenueEur]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(",")
+    );
+    const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "christkindlbake-sales-deadstock.csv";
+    a.click();
+    showToast("Exported sales & dead stock CSV!");
   });
 
   document.querySelectorAll(".chip[data-preset]").forEach((btn) => {

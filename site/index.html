@@ -25,21 +25,48 @@
 
     <div class="app-shell">
       <!-- Productive SaaS Sidebar -->
-      <aside class="sidebar">
-        <div class="sidebar-brand">
-          <span class="brand-icon" aria-hidden="true"><i data-lucide="croissant"></i></span>
-          <div>
-            <strong>ChristkindlBake</strong>
-            <span>Personal AI Stall OS</span>
+      <aside id="sidebar" class="sidebar">
+        <div class="sidebar-top">
+          <div class="sidebar-brand">
+            <span class="brand-icon" aria-hidden="true"><i data-lucide="croissant"></i></span>
+            <div>
+              <strong>ChristkindlBake</strong>
+              <span>Personal AI Stall OS</span>
+            </div>
           </div>
+          <button id="closeSidebarBtn" type="button" class="btn-icon-only mobile-only" aria-label="Close menu">
+            <i data-lucide="x" class="ico"></i>
+          </button>
+        </div>
+
+        <div class="sidebar-section">
+          <label class="sidebar-label" for="stallLocation"><i data-lucide="map-pin" class="ico-xs"></i> Active Stall Location</label>
+          <select id="stallLocation" class="sidebar-select">
+            <option value="nuremberg" selected>Nuremberg Hauptmarkt</option>
+            <option value="munich">Munich Marienplatz</option>
+            <option value="augsburg">Augsburg Rathausplatz</option>
+            <option value="regensburg">Regensburg Neupfarrplatz</option>
+          </select>
         </div>
 
         <nav class="nav-list" aria-label="Dashboard sections">
-          <button type="button" class="nav-btn active" data-view="overview"><i data-lucide="layout-dashboard" class="ico"></i> Live Overview</button>
-          <button type="button" class="nav-btn" data-view="week"><i data-lucide="calendar-days" class="ico"></i> 7-Day Week Plan</button>
-          <button type="button" class="nav-btn" data-view="history"><i data-lucide="trending-up" class="ico"></i> Sales &amp; Dead Stock</button>
-          <button type="button" class="nav-btn" data-view="inventory"><i data-lucide="package-check" class="ico"></i> Inventory &amp; Orders</button>
-          <button type="button" class="nav-btn" data-view="copilot"><i data-lucide="bot" class="ico"></i> Personal AI Assistant</button>
+          <button type="button" class="nav-btn active" data-view="overview">
+            <span class="nav-left"><i data-lucide="layout-dashboard" class="ico"></i> Live Overview</span>
+          </button>
+          <button type="button" class="nav-btn" data-view="week">
+            <span class="nav-left"><i data-lucide="calendar-days" class="ico"></i> 7-Day Week Plan</span>
+          </button>
+          <button type="button" class="nav-btn" data-view="history">
+            <span class="nav-left"><i data-lucide="trending-up" class="ico"></i> Sales &amp; Dead Stock</span>
+            <span id="navHistoryBadge" class="nav-badge" hidden>0</span>
+          </button>
+          <button type="button" class="nav-btn" data-view="inventory">
+            <span class="nav-left"><i data-lucide="package-check" class="ico"></i> Inventory &amp; Orders</span>
+            <span id="navOrderBadge" class="nav-badge warn" hidden>0</span>
+          </button>
+          <button type="button" class="nav-btn" data-view="copilot">
+            <span class="nav-left"><i data-lucide="bot" class="ico"></i> Personal AI (Max)</span>
+          </button>
         </nav>
 
         <div class="sidebar-card">
@@ -48,29 +75,37 @@
             <span id="progressBadge" class="badge-pill">0/4</span>
           </div>
           <ul id="checklist" class="checklist">
-            <li data-step="log"><span class="chk">○</span> Log evening sales</li>
-            <li data-step="plan"><span class="chk">○</span> Verify 5 AM bake plan</li>
-            <li data-step="order"><span class="chk">○</span> Approve auto-orders</li>
-            <li data-step="print"><span class="chk">○</span> Print kitchen sheet</li>
+            <li data-step="log" data-goto="overview"><span class="chk">○</span> Log evening sales</li>
+            <li data-step="plan" data-goto="overview"><span class="chk">○</span> Verify 5 AM bake plan</li>
+            <li data-step="order" data-goto="inventory"><span class="chk">○</span> Approve auto-orders</li>
+            <li data-step="print" data-goto="overview"><span class="chk">○</span> Print kitchen sheet</li>
           </ul>
           <div class="reminder-mini">
             <input id="reminderTime" type="time" value="20:30" aria-label="Daily reminder time" />
-            <button id="saveReminderBtn" type="button" class="btn btn-outline btn-xs">Set</button>
+            <button id="saveReminderBtn" type="button" class="btn btn-ghost btn-xs">Set</button>
           </div>
         </div>
 
         <div class="sidebar-footer">
           <span id="aiStatusPill" class="pill pill-neutral">AI: Checking…</span>
-          <button id="refreshLiveBtn" type="button" class="btn btn-ghost btn-xs"><i data-lucide="refresh-cw" class="ico-sm"></i> Sync Live Data</button>
+          <div class="footer-btn-row">
+            <button id="refreshLiveBtn" type="button" class="btn btn-ghost btn-xs"><i data-lucide="refresh-cw" class="ico-xs"></i> Sync</button>
+            <button id="exportCsvBtn" type="button" class="btn btn-ghost btn-xs"><i data-lucide="download" class="ico-xs"></i> CSV</button>
+          </div>
         </div>
       </aside>
 
       <!-- Main Workspace -->
       <div class="workspace">
         <header class="topbar">
-          <div>
-            <h1 id="viewTitle">Live Stall Command Center</h1>
-            <p id="liveContextLine" class="muted small">Connecting to live Nuremberg weather &amp; Bavaria event feed…</p>
+          <div class="topbar-left">
+            <button id="openSidebarBtn" type="button" class="btn btn-outline btn-sm mobile-only" aria-label="Open menu">
+              <i data-lucide="menu" class="ico-sm"></i>
+            </button>
+            <div>
+              <h1 id="viewTitle">Live Stall Command Center</h1>
+              <p id="liveContextLine" class="muted small">Connecting to live Nuremberg weather &amp; Bavaria event feed…</p>
+            </div>
           </div>
           <div class="topbar-actions">
             <button id="openAssistantBtn" type="button" class="btn btn-primary btn-sm"><i data-lucide="message-square-sparkles" class="ico-sm"></i> Ask Assistant</button>

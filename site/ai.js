@@ -24,12 +24,19 @@ function mapWmoCodeToWeather(code, tempMax, precipMm) {
   return { key: "dry", icon: "☀️", label: "Dry" };
 }
 
+const STALL_COORDS = {
+  nuremberg: { name: "Nuremberg Hauptmarkt", lat: 49.4521, lon: 11.0767 },
+  munich: { name: "Munich Marienplatz", lat: 48.1372, lon: 11.5755 },
+  augsburg: { name: "Augsburg Rathausplatz", lat: 48.3688, lon: 10.8984 },
+  regensburg: { name: "Regensburg Neupfarrplatz", lat: 49.0186, lon: 12.0975 },
+};
+
 /**
- * Fetch real-time 7-day weather forecast for Nuremberg from Open-Meteo.
+ * Fetch real-time 7-day weather forecast for the selected Bavarian market from Open-Meteo.
  */
-export async function fetchLiveNurembergWeather() {
-  const url =
-    "https://api.open-meteo.com/v1/forecast?latitude=49.4521&longitude=11.0767&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=Europe%2FBerlin&forecast_days=7";
+export async function fetchLiveNurembergWeather(locationKey = "nuremberg") {
+  const loc = STALL_COORDS[locationKey] || STALL_COORDS.nuremberg;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=Europe%2FBerlin&forecast_days=7`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Weather API error ${res.status}`);
   const data = await res.json();
