@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Quote helper</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Quote helper</h1>
+      <p class="lead">A painting quote in ten seconds, by the owner's own rules.</p>
+
+      <form id="form">
+        <label>Wall area in m²
+          <input id="areaM2" type="number" min="0" step="0.5" value="40" required />
+        </label>
+        <label>Coats of paint
+          <input id="coats" type="number" min="1" step="1" value="2" required />
+        </label>
+        <label>Distance to the customer in km
+          <input id="distanceKm" type="number" min="0" step="1" value="5" required />
+        </label>
+        <button type="submit">Work out the quote</button>
+      </form>
+
+      <section id="result" aria-live="polite" hidden>
+        <table>
+          <tbody>
+            <tr><th scope="row">Labour</th><td id="labour"></td></tr>
+            <tr><th scope="row">Travel</th><td id="travel"></td></tr>
+            <tr><th scope="row">Net</th><td id="net"></td></tr>
+            <tr><th scope="row">VAT 19%</th><td id="vat"></td></tr>
+            <tr class="total"><th scope="row">Total</th><td id="gross"></td></tr>
+          </tbody>
+        </table>
+        <p id="note" class="note" hidden>The minimum order of 150.00 € net was applied.</p>
+      </section>
+
+      <p id="error" class="error" role="alert" hidden></p>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,84 @@
+name: Pipeline
+
+# Every change runs the checks. Only a change that passes them goes live.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# One run at a time per branch. A run in progress is allowed to finish,
+# so a deploy is never cut off half way.
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+# No permissions by default. Each job asks for exactly what it needs.
+permissions: {}
+
+jobs:
+  check:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history, so the checks can compare the cases with the version before.
+          fetch-depth: 0
+      - name: Run every check
+        env:
+          BASELINE_REF: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+        run: |
+          node --version
+          node checks/all.mjs
+
+  site:
+    name: Is the site switched on?
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: read
+    outputs:
+      enabled: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - name: Look for GitHub Pages
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" >/dev/null 2>&1; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "GitHub Pages is on. The next job puts this version live." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::The checks passed, but this version is NOT live: GitHub Pages is switched off. Go to Settings > Pages > Source, choose GitHub Actions, then run this pipeline again."
+            echo "**Not live.** The checks passed, but GitHub Pages is switched off. Go to Settings > Pages > Source, choose GitHub Actions, then run this pipeline again." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  deploy:
+    name: Go live
+    needs: [check, site]
+    if: needs.site.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

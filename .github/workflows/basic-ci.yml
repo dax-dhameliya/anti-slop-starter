@@ -1,0 +1,28 @@
+name: Basic CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  basic-ci:
+    name: Basic CI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # On a pull request, test the branch itself, not GitHub's merge preview,
+          # so the review check compares against exactly what was reviewed.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run the basic checks
+        run: node tools/basic-ci.mjs
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
