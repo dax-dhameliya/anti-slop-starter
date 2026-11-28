@@ -1,4 +1,4 @@
-﻿# push.ps1 — One command to commit and deploy everything
+# push.ps1 — One command to commit and deploy everything
 # Usage: .\push.ps1 "your commit message"
 # If no message given, uses "update" as default
 

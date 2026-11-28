@@ -13,5 +13,8 @@
     "self-test": "node checks/self-test.mjs",
     "goalposts": "node checks/goalposts.mjs"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
+  }
 }

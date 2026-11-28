@@ -5,8 +5,32 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { quote } from "../site/quote.js";
+import * as planner from "../site/planner.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+// Every helper a case can name with "helper". A case without "helper" tests the quote.
+// Nested results are flattened ("Brezen.baked") so each expected value is one plain number or text.
+function flatten(value, prefix = "", out = {}) {
+  for (const [key, inner] of Object.entries(value || {})) {
+    const name = prefix ? `${prefix}.${key}` : key;
+    if (inner && typeof inner === "object" && !Array.isArray(inner)) flatten(inner, name, out);
+    else out[name] = inner;
+  }
+  return out;
+}
+export const HELPERS = {
+  quote,
+  bakePlan: planner.bakePlan,
+  applyDay: planner.applyDay,
+  ingredientNeeds: planner.ingredientNeeds,
+  reorder: planner.reorder,
+  parseNotes: (input) => flatten(planner.parseNotes(input.text, input.products)),
+  nextSteps: (input) => {
+    const steps = planner.nextSteps(input);
+    return { count: steps.length, first: steps[0] ? steps[0].id : "none", overdue: steps.filter((s) => s.overdue).length };
+  },
+};
 
 export function readCases(text) {
   let cases;
@@ -26,8 +50,9 @@ export function readCases(text) {
   return { cases, problem: null };
 }
 
-// helper: the function under test. The self-test passes a broken one on purpose.
-export function runCases(helper = quote) {
+// helper: the function under test for every case. The self-test passes a broken one on purpose.
+// Without it, each case is run through the helper it names (default: quote).
+export function runCases(helper = null) {
   let text;
   try {
     text = readFileSync(join(root, "cases", "cases.json"), "utf8");
@@ -70,9 +95,14 @@ export function runCases(helper = quote) {
       problems.push(`${label}: "expected" is empty. What is the right answer?`);
       return;
     }
+    const run = helper || HELPERS[c.helper || "quote"];
+    if (!run) {
+      problems.push(`${label}: "helper" is "${c.helper}", but there is no such helper. Known: ${Object.keys(HELPERS).join(", ")}`);
+      return;
+    }
     let actual;
     try {
-      actual = helper(c.input);
+      actual = run(c.input);
     } catch (error) {
       problems.push(`${label}: the helper stopped with an error: ${error.message}`);
       return;

@@ -1,1 +1,6 @@
-[]
+[
+  { "name": "Standard job: living room, two coats, nearby", "agreedBy": "Our team: sample case, not our business" },
+  { "name": "Small job: the minimum order applies", "agreedBy": "Our team: sample case, not our business" },
+  { "name": "Far away: travel is charged beyond 10 km", "agreedBy": "Our team: sample case, not our business" },
+  { "name": "Exactly at the free travel limit: no travel charge", "agreedBy": "Our team: sample case, not our business" }
+]

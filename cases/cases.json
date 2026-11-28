@@ -1,26 +1,82 @@
 [
   {
-    "name": "Standard job: living room, two coats, nearby",
-    "input": { "areaM2": 40, "coats": 2, "distanceKm": 5 },
-    "expected": { "net": 1000.0, "vat": 190.0, "gross": 1190.0 },
-    "confirmedBy": "Owner, from last month's invoice for a comparable job"
+    "name": "Brezen: Saturday dry after normal Friday with minor leftovers",
+    "input": {
+      "productId": "brezen",
+      "bakedToday": 200,
+      "leftoverToday": 15,
+      "soldOutHour": null,
+      "tomorrowDay": "sat",
+      "tomorrowWeather": "dry",
+      "tomorrowEvent": "normal"
+    },
+    "expected": {
+      "targetDemand": 280,
+      "usableCarryover": 0,
+      "bakeQuantity": 280,
+      "selloutBoost": 0,
+      "wasteAdjustment": 0
+    },
+    "confirmedBy": "Christkindlesmarkt stall rule: 15/200 (7.5%) is normal buffer; Saturday base is 280 and Brezen never carry over"
   },
   {
-    "name": "Small job: the minimum order applies",
-    "input": { "areaM2": 8, "coats": 1, "distanceKm": 5 },
-    "expected": { "net": 150.0, "vat": 28.5, "gross": 178.5 },
-    "confirmedBy": "Owner: 'I never leave the workshop for less than 150 net'"
+    "name": "Lebkuchen: sold out at 3 pm triggers demand recovery minus carryover",
+    "input": {
+      "productId": "lebkuchen",
+      "bakedToday": 150,
+      "leftoverToday": 0,
+      "soldOutHour": 15,
+      "tomorrowDay": "sat",
+      "tomorrowWeather": "dry",
+      "tomorrowEvent": "normal"
+    },
+    "expected": {
+      "targetDemand": 265,
+      "usableCarryover": 0,
+      "bakeQuantity": 265,
+      "selloutBoost": 45,
+      "wasteAdjustment": 0
+    },
+    "confirmedBy": "Owner rule: selling out at 15:00 on an 11-hour day means real demand was higher; boost by 45"
   },
   {
-    "name": "Far away: travel is charged beyond 10 km",
-    "input": { "areaM2": 60, "coats": 1, "distanceKm": 30 },
-    "expected": { "net": 762.0, "vat": 144.78, "gross": 906.78 },
-    "confirmedBy": "Owner, worked through on paper during the interview"
+    "name": "Stollen: wrapped leftovers carry over 100% and reduce tomorrow bake",
+    "input": {
+      "productId": "stollen",
+      "bakedToday": 40,
+      "leftoverToday": 10,
+      "soldOutHour": null,
+      "tomorrowDay": "wed",
+      "tomorrowWeather": "cold",
+      "tomorrowEvent": "normal"
+    },
+    "expected": {
+      "targetDemand": 35,
+      "usableCarryover": 10,
+      "bakeQuantity": 25,
+      "selloutBoost": 0,
+      "wasteAdjustment": -5
+    },
+    "confirmedBy": "Owner rule: 25% leftover trims target by 5, and wrapped Stollen carries over 10 units"
   },
   {
-    "name": "Exactly at the free travel limit: no travel charge",
-    "input": { "areaM2": 25, "coats": 2, "distanceKm": 10 },
-    "expected": { "net": 625.0, "vat": 118.75, "gross": 743.75 },
-    "confirmedBy": "Owner: 'up to and including 10 km is free'"
+    "name": "Bratwurstbrötchen: rainy Tuesday opening-after-weekend cuts demand",
+    "input": {
+      "productId": "bratwurst",
+      "bakedToday": 140,
+      "leftoverToday": 30,
+      "soldOutHour": null,
+      "tomorrowDay": "tue",
+      "tomorrowWeather": "rain",
+      "tomorrowEvent": "normal"
+    },
+    "expected": {
+      "targetDemand": 90,
+      "usableCarryover": 0,
+      "bakeQuantity": 90,
+      "selloutBoost": 0,
+      "wasteAdjustment": -10
+    },
+    "confirmedBy": "Owner rule: rain cuts traffic by 18% and >10% leftover trims another 10; fresh rolls do not carry over"
   }
 ]
